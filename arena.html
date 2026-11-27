@@ -27,7 +27,7 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="me" class="hud"><b>ทุ่งหญ้าร่วม</b><div id="roomName" style="color:var(--mut);font-size:12px"></div><div>HP <span id="hpTxt">100</span></div><div class="bar"><i id="hpBar"></i></div><div>คะแนน <span id="scTxt">0</span> · ซอมบี้ที่ฆ่า <span id="kTxt">0</span></div></div>
+<div id="me" class="hud"><b>ทุ่งหญ้าร่วม</b><div id="roomName" style="color:var(--mut);font-size:12px"></div><div>HP <span id="hpTxt">100</span></div><div class="bar"><i id="hpBar"></i></div><div>SP <span id="spTxt">300</span></div><div class="bar"><i id="spBar" style="background:#6a8fd0;width:100%"></i></div><div>คะแนน <span id="scTxt">0</span> · ซอมบี้ที่ฆ่า <span id="kTxt">0</span></div></div>
 <div id="board" class="hud"><b style="color:var(--orange);letter-spacing:1px;font-size:12px">ในสนามนี้</b><div id="boardList"></div></div>
 <div id="help" class="hud">เดิน: WASD / ลูกศร (มือถือ: ลากด้านซ้าย) · ฟัน: Space / คลิก · ตะขอ: F / คลิกขวา</div>
 <div id="status" class="hud">กำลังเชื่อมต่อ...</div>
@@ -37,9 +37,10 @@
 <script>
 // ---- the same sprite data as the single-player game (copied from minigame.html)
 const MIKA = {"frames":{"f01":{"x":250,"y":374,"w":116,"h":132,"kind":"char","ax":75.58,"ay":57.0,"side":-1},"f02":{"x":125,"y":374,"w":123,"h":134,"kind":"char","ax":76.25,"ay":57.0,"side":-1},"f03":{"x":0,"y":512,"w":87,"h":130,"kind":"char","ax":46.0,"ay":57.0,"side":-1},"f04":{"x":116,"y":644,"w":112,"h":126,"kind":"char","ax":49.2,"ay":57.0,"side":1},"f05":{"x":89,"y":512,"w":116,"h":129,"kind":"char","ax":48.72,"ay":57.0,"side":1},"f06":{"x":368,"y":374,"w":118,"h":132,"kind":"char","ax":48.48,"ay":57.0,"side":1},"f07":{"x":207,"y":512,"w":115,"h":129,"kind":"char","ax":48.55,"ay":57.0,"side":1},"f08":{"x":324,"y":512,"w":111,"h":127,"kind":"char","ax":47.52,"ay":57.0,"side":1},"f09":{"x":0,"y":374,"w":123,"h":136,"kind":"char","ax":77.21,"ay":57.0,"side":-1},"f10":{"x":0,"y":773,"w":98,"h":121,"kind":"char","ax":57.33,"ay":57.0,"side":-1},"f11":{"x":100,"y":773,"w":83,"h":119,"kind":"char","ax":43.4,"ay":57.0,"side":-1},"f12":{"x":221,"y":0,"w":175,"h":137,"kind":"char","ax":41.95,"ay":57.0,"side":1},"f13":{"x":0,"y":0,"w":219,"h":372,"kind":"vfx","ax":109.5,"ay":186.0,"side":1},"f14":{"x":185,"y":773,"w":140,"h":119,"kind":"char","ax":32.73,"ay":57.0,"side":1},"f15":{"x":325,"y":644,"w":108,"h":123,"kind":"char","ax":49.27,"ay":57.0,"side":1},"f16":{"x":327,"y":773,"w":111,"h":113,"kind":"char","ax":49.03,"ay":57.0,"side":1},"f17":{"x":230,"y":644,"w":93,"h":126,"kind":"char","ax":52.38,"ay":57.0,"side":-1},"f18":{"x":81,"y":896,"w":79,"h":82,"kind":"char","ax":37.91,"ay":57.0,"side":1},"f19":{"x":0,"y":896,"w":79,"h":109,"kind":"char","ax":37.7,"ay":57.0,"side":1},"f20":{"x":0,"y":644,"w":114,"h":127,"kind":"char","ax":46.5,"ay":57.0,"side":1}}};
-const SPR = {"Elite1_body1": {"x": 205, "y": 0, "w": 64, "h": 100}, "jiangshi1_zombie_body1": {"x": 53, "y": 296, "w": 27, "h": 36}, "Elite2_body": {"x": 121, "y": 0, "w": 82, "h": 113}};
+const SPR = {"Elite1_body1": {"x": 205, "y": 0, "w": 64, "h": 100}, "Elite2_body": {"x": 121, "y": 0, "w": 82, "h": 113}, "Elite3_body": {"x": 65, "y": 0, "w": 54, "h": 125}, "huoche_monster_huoche_monster1_body": {"x": 0, "y": 129, "w": 36, "h": 70}, "ground_Dungeon_monster3_body_Red": {"x": 411, "y": 0, "w": 70, "h": 74}, "huoche_monster_huoche_Elite2_body": {"x": 0, "y": 0, "w": 63, "h": 127}, "huoche_monster_huoche_monster2_bodyup": {"x": 387, "y": 129, "w": 35, "h": 54}, "jiangshi1_zombie_body1": {"x": 53, "y": 296, "w": 27, "h": 36}, "jiangshi5_zombie_body1": {"x": 244, "y": 296, "w": 27, "h": 34}, "jiangshi3_zombie_body1": {"x": 82, "y": 296, "w": 27, "h": 36}, "jiangshi4_zombie_body1": {"x": 273, "y": 296, "w": 27, "h": 34}, "jiangshi7_zombie_body1": {"x": 302, "y": 296, "w": 27, "h": 34}};
 // the numbers the server uses, so the picture moves the same way on screen
-const RULE = { speed: 190, r: 16, cd: 0.45, range: 80, arc: Math.PI * 0.6, swingS: 0.25, hookCd: 1.2, hookRange: 340, hookCone: 0.42 };
+const RULE = { speed: 190, r: 13, cd: 0.45, range: 84, arc: Math.PI * 0.6, swingS: 0.25, hookCd: 0.3, hookRange: 560, hookCone: 0.42, gasFire: 12 };
+const TIER_TARGET = { basic: 40, ground: 46, elite: 60, heavy: 58 };   // the drawn height of each tier (single-player TIERS.target)
 const TAU = Math.PI * 2;
 
 // ---- the room: the field, the monsters and the other players come from the server
@@ -66,7 +67,7 @@ async function loadWorld() {
     const r = await fetch(API + '/api/room/world?arena=' + encodeURIComponent(ARENA), { cache: 'no-store' });
     if (!r.ok) throw new Error('world');
     const j = await r.json();
-    world = { w: j.w, h: j.h, forest: j.forest,
+    world = { w: j.w, h: j.h, forest: j.forest, roster: j.roster,
       solids: j.solids.map(([x, y, r, k]) => ({ x, y, r, kind: k })),
       anchors: j.anchors.map(([x, y, h, k]) => ({ x, y, h, kind: k })) };
     makeTiles();
@@ -118,6 +119,7 @@ function swing() {
 }
 function hook() {
   if (!me || me.dead || hookCdLeft > 0 || me.hooked) return;
+  if (me.gas !== undefined && me.gas < RULE.gasFire) return;       // out of energy
   hookCdLeft = RULE.hookCd; hookSeq++;
 }
 function aimNow() {
@@ -172,7 +174,7 @@ async function sync() {
       if (!me) me = { x: mine.x, y: mine.y };
       if (mine.hk) { me.x = lerp(me.x, mine.x, 0.6); me.y = lerp(me.y, mine.y, 0.6); }       // the hook drives: follow the server
       else if (Math.hypot(mine.x - me.x, mine.y - me.y) > 90) { me.x = mine.x; me.y = mine.y; }   // far off: take the server's place
-      Object.assign(me, { hp: mine.hp, score: mine.score, kills: mine.kills, dead: mine.dead, rt: mine.rt, hooked: !!mine.hk, hk: mine.hk });
+      Object.assign(me, { hp: mine.hp, gas: mine.gas, score: mine.score, kills: mine.kills, dead: mine.dead, rt: mine.rt, hooked: !!mine.hk, hk: mine.hk, pj: mine.pj });
       hookCdLeft = Math.max(hookCdLeft, mine.hcd || 0);
     }
   } catch (e) { online = false; errorText = 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กำลังลองใหม่...'; }
@@ -211,8 +213,9 @@ function frameFor(moving, swinging, hooked, t) {
 }
 const KINDS = ['Elite1_body1', 'jiangshi1_zombie_body1', 'Elite2_body'];
 function drawMonster(m, sx, sy) {
-  const s = SPR[KINDS[m.k % KINDS.length]] || SPR['Elite1_body1']; if (!s || !zReady) return;
-  const k = 0.7;
+  const R = world && world.roster ? world.roster[m.k] : null;      // [body, tier, bodyMax] from the room
+  const s = R ? SPR[R[0]] : null; if (!s || !zReady) return;
+  const k = R[2] ? TIER_TARGET[R[1]] / R[2] : 0.7;
   ctx.save();
   if (m.f) ctx.filter = 'brightness(2.2)';
   ctx.drawImage(ZI, s.x, s.y, s.w, s.h, sx - s.w * k / 2, sy - s.h * k * 0.8, s.w * k, s.h * k);
@@ -230,6 +233,11 @@ function drawPlayer(p, sx, sy, swinging, moving, t, alpha, label) {
 function drawSwing(x, y, aimA, alpha) {
   ctx.save(); ctx.globalAlpha = alpha; ctx.strokeStyle = 'rgba(255,240,210,.85)'; ctx.lineWidth = 4; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.arc(x, y, RULE.range, aimA - RULE.arc / 2, aimA + RULE.arc / 2); ctx.stroke(); ctx.restore();
+}
+function drawClaw(x, y, pj, alpha) {
+  ctx.save(); ctx.globalAlpha = alpha; ctx.strokeStyle = 'rgba(235,240,230,.6)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 5]);
+  ctx.beginPath(); ctx.moveTo(x, y - 26); ctx.lineTo(pj[0], pj[1]); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = '#e8ecdf'; ctx.beginPath(); ctx.arc(pj[0], pj[1], 3.5, 0, TAU); ctx.fill(); ctx.restore();
 }
 function drawCable(x, y, hk, alpha) {
   // the hook's cable from the hand to the anchor, with its claw
@@ -305,6 +313,7 @@ function draw(now) {
       const q = between(snap.players, prev && prev.players, p.id, now); if (!q || q.dead) continue;
       items.push({ y: q.y, fn: () => {
         if (q.hk) drawCable(q.x, q.y, q.hk, 0.8);
+        else if (q.pj) drawClaw(q.x, q.y, q.pj, 0.8);
         if (q.swing) drawSwing(q.x, q.y, q.aim, 0.6);
         drawPlayer(q, q.x, q.y, !!q.swing, !!q.moving, now / 1000, 0.92, 'other');
       } });
@@ -313,6 +322,7 @@ function draw(now) {
   if (me) {
     items.push({ y: me.y, fn: () => {
       if (me.hk) drawCable(me.x, me.y, me.hk, 0.9);
+      else if (me.pj) drawClaw(me.x, me.y, me.pj, 0.9);
       if (swingLeft > 0 && !me.dead) drawSwing(me.x, me.y, aimNow(), 0.8);
       if (!me.dead) drawPlayer(me, me.x, me.y, swingLeft > 0, moveVec().x || moveVec().y, now / 1000, 1, 'me');
       else drawPlayer(me, me.x, me.y, false, false, now / 1000, 0.35, 'me');
@@ -351,6 +361,7 @@ function hud() {
     document.getElementById('hpTxt').textContent = Math.round(me.hp ?? 100);
     document.getElementById('hpBar').style.width = Math.max(0, (me.hp ?? 100)) + '%';
     document.getElementById('scTxt').textContent = me.score ?? 0;
+    if (me.gas !== undefined) { document.getElementById('spTxt').textContent = Math.round(me.gas); document.getElementById('spBar').style.width = Math.max(0, me.gas / 3) + '%'; }
     document.getElementById('kTxt').textContent = me.kills ?? 0;
   }
   if (snap) {

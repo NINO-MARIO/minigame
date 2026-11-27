@@ -1,27 +1,62 @@
 // The shared arena. The server owns the world (grass, trees, pillars, ruins), the monsters, the players' positions
 // and every swing and hook. It moves everything, resolves each action in the order it reaches the server
 // (the first swing that lands a kill wins it) and sends the state to everyone in the room.
+// The monster roster, tiers, parry chances and hook energy are copied from the single-player game (minigame.html).
 const WORLD = { w: 2400, h: 1600 };
 const DT = 1 / 20;                 // server step: 20 times a second of game time
 const PLAYER_SPEED = 190;          // px per second
-const PLAYER_R = 16;               // body radius for walking into trees and pillars
+const PLAYER_R = 13;               // body radius (as in the single-player game)
 const PLAYER_HP = 100;
 const RESPAWN_S = 3;
 const ATTACK_CD = 0.45;            // seconds between swings
-const ATTACK_RANGE = 80;           // px from the body
+const ATTACK_RANGE = 84;           // the spin reaches 84 px from the body (single-player SPIN radius)
 const ARC = Math.PI * 0.6;         // a swing reaches what lies within 54 degrees of its aim
 const SWING_S = 0.25;              // how long a swing shows
-const HOOK_RANGE = 340;            // how far a hook can reach
+const SLASH_DMG = 2;               // one slash cuts for 2 (single-player damageZombie(z, 2))
+const HOOK_RANGE = 560;            // single-player HOOK_RANGE
+const HOOK_SPEED = 2200;           // single-player hookSpd()
+const HOOK_HIT_R = 26;             // the claw catches an anchor this close to its point
 const HOOK_CONE = 0.42;            // radians either side of the aim a hook can catch
-const HOOK_CD = 1.2;               // seconds between hooks
-const HOOK_PULL = 430;             // px per second, pulled to the anchor
+const HOOK_PULL = 430;             // px per second while pulled to the anchor
 const HOOK_ARRIVE = 30;            // close enough: let go
-const MON = { hp: 2, speed: 62, reach: 34, r: 16, dmg: 8, hitCd: 1.0, reward: 10 };
+const GAS_MAX = 300, GAS_FIRE = 12, GAS_HOLD = 16, GAS_REGEN = 22;   // single-player energy numbers
 const MON_MAX = 18;
 const SPAWN_EVERY = 1.1;           // seconds between new monsters
+const WAVE_S = 60;                 // a new wave every minute of the room, harder monsters come in
 const IDLE_S = 0.5;                // no input for this long: stand still
 const SAFE_SPAWN = 320;            // monsters do not appear this close to a player
 const LEAVE_MS = 8000;             // no request for this long (real time): the player has left the room
+
+// the same numbers as the single-player game (TIERS and PARRY_CH in minigame.html)
+const TIERS = {
+  basic:  { hp: 2,  speed: 56, dmg: 8,  cd: 0.9, pts: 10, target: 40, weight: 1.0, minWave: 1, r: 15 },
+  ground: { hp: 3,  speed: 50, dmg: 9,  cd: 0.9, pts: 15, target: 46, weight: 1.0, minWave: 1, r: 16 },
+  elite:  { hp: 7,  speed: 42, dmg: 14, cd: 1.0, pts: 50, target: 60, weight: 0.5, minWave: 3, r: 19 },
+  heavy:  { hp: 10, speed: 34, dmg: 18, cd: 1.2, pts: 80, target: 58, weight: 0.3, minWave: 5, r: 25 },
+};
+const PARRY_CH = { basic: 0.2, ground: 0.26, elite: 0.38, heavy: 0.5 };   // chance a monster blocks a slash
+// the monsters: name, the body sprite it is drawn with, its tier (the same list as ZOMBIE_MODELS in minigame.html)
+const ROSTER = [
+  { name: 'Elite1', body: 'Elite1_body1', tier: 'elite', bodyMax: 100 },
+  { name: 'Elite2_Flip', body: 'Elite2_body', tier: 'elite', bodyMax: 113 },
+  { name: 'Elite3_Flip', body: 'Elite3_body', tier: 'elite', bodyMax: 125 },
+  { name: 'ground_Dungeon_monster2_5', body: 'huoche_monster_huoche_monster1_body', tier: 'heavy', bodyMax: 70 },
+  { name: 'ground_Dungeon_monster3_1', body: 'ground_Dungeon_monster3_body_Red', tier: 'heavy', bodyMax: 74 },
+  { name: 'ground_Dungeon_monster3_2', body: 'ground_Dungeon_monster3_body_Red', tier: 'heavy', bodyMax: 74 },
+  { name: 'ground_Elite2_stop', body: 'huoche_monster_huoche_Elite2_body', tier: 'elite', bodyMax: 127 },
+  { name: 'ground_zombie2', body: 'huoche_monster_huoche_monster2_bodyup', tier: 'ground', bodyMax: 54 },
+  { name: 'ground_zombie5', body: 'huoche_monster_huoche_monster1_body', tier: 'ground', bodyMax: 70 },
+  { name: 'ground_zombie5_stop', body: 'huoche_monster_huoche_monster1_body', tier: 'ground', bodyMax: 70 },
+  { name: 'ground_zombie6', body: 'huoche_monster_huoche_monster1_body', tier: 'ground', bodyMax: 70 },
+  { name: 'ground_zombie6_stop', body: 'huoche_monster_huoche_monster1_body', tier: 'ground', bodyMax: 70 },
+  { name: 'ground_zombie7', body: 'huoche_monster_huoche_monster1_body', tier: 'ground', bodyMax: 70 },
+  { name: 'ground_zombie7_stop', body: 'huoche_monster_huoche_monster1_body', tier: 'ground', bodyMax: 70 },
+  { name: 'zombie1', body: 'jiangshi1_zombie_body1', tier: 'basic', bodyMax: 36 },
+  { name: 'zombie2_Flip', body: 'jiangshi5_zombie_body1', tier: 'basic', bodyMax: 34 },
+  { name: 'zombie3', body: 'jiangshi3_zombie_body1', tier: 'basic', bodyMax: 36 },
+  { name: 'zombie4_Flip', body: 'jiangshi4_zombie_body1', tier: 'basic', bodyMax: 34 },
+  { name: 'zombie7', body: 'jiangshi7_zombie_body1', tier: 'basic', bodyMax: 34 },
+];
 
 // the same seed gives the same random numbers: the same world and the same monsters on every run
 function mulberry32(a) {
@@ -49,7 +84,6 @@ function buildWorld(seed) {
   const solids = [], anchors = [];
   const inForest = (x, y) => x > FOREST.x - 10 && x < FOREST.x + FOREST.w + 10 && y > FOREST.y - 10 && y < FOREST.y + FOREST.h + 10;
   const nearCenter = (x, y) => Math.hypot(x - WORLD.w / 2, y - WORLD.h / 2) < 170;   // keep the middle open for the start
-  // trees: a jittered grid in the forest, about 6 in 10 cells have one
   for (let gx = FOREST.x; gx < FOREST.x + FOREST.w; gx += 64) {
     for (let gy = FOREST.y; gy < FOREST.y + FOREST.h; gy += 64) {
       if (rng() < 0.4) continue;
@@ -57,7 +91,6 @@ function buildWorld(seed) {
       if (x < WORLD.w - 40 && y < WORLD.h - 40) solids.push({ x: round(x), y: round(y), r: 22 + round(rng() * 6), kind: 'tree' });
     }
   }
-  // pillars: tall single columns in the open grass, to hook onto
   for (let i = 0, tries = 0; i < 16 && tries < 400; tries++) {
     const x = 120 + rng() * (WORLD.w - 240), y = 120 + rng() * (WORLD.h - 240);
     if (inForest(x, y) || nearCenter(x, y)) continue;
@@ -67,19 +100,15 @@ function buildWorld(seed) {
     anchors.push({ x: round(x), y: round(y), h, kind: 'pillar' });
     i++;
   }
-  // ruins: a small cluster of broken blocks; the tallest piece is the anchor
   for (let i = 0, tries = 0; i < 9 && tries < 400; tries++) {
     const cx = 160 + rng() * (WORLD.w - 320), cy = 160 + rng() * (WORLD.h - 320);
     if (inForest(cx, cy) || nearCenter(cx, cy)) continue;
     if (solids.some(s => Math.hypot(s.x - cx, s.y - cy) < 150)) continue;
     const pieces = 3 + Math.floor(rng() * 3);
-    const ring = [];
     for (let k = 0; k < pieces; k++) {
       const a = (k / pieces) * Math.PI * 2 + rng() * 0.6, d = k === 0 ? 0 : 36 + rng() * 26;
-      const x = round(cx + Math.cos(a) * d), y = round(cy + Math.sin(a) * d);
-      ring.push({ x, y, r: 24 + round(rng() * 6), kind: 'ruin' });
+      solids.push({ x: round(cx + Math.cos(a) * d), y: round(cy + Math.sin(a) * d), r: 24 + round(rng() * 6), kind: 'ruin' });
     }
-    solids.push(...ring);
     anchors.push({ x: cx, y: cy, h: 110 + round(rng() * 40), kind: 'ruin' });
     i++;
   }
@@ -111,6 +140,7 @@ class Room {
   }
 
   alive() { return Object.values(this.players).filter(p => !p.dead); }
+  wave() { return 1 + Math.floor(this.t / WAVE_S); }
 
   // push a walker out of any tree, pillar or ruin it stands in
   pushOut(e, r) {
@@ -129,14 +159,23 @@ class Room {
       if (this.wall - p.seenAt > LEAVE_MS) { this.records[tok] = { score: p.score, kills: p.kills, deaths: p.deaths }; delete this.players[tok]; continue; }
       if (p.dead) { p.respawnT -= dt; if (p.respawnT <= 0) this.respawn(p); continue; }
       p.cd = Math.max(0, p.cd - dt); p.swingT = Math.max(0, p.swingT - dt); p.hookCd = Math.max(0, p.hookCd - dt);
+      // the claw in the air: flies to its anchor, or drops after its range
+      if (p.proj) {
+        const s = HOOK_SPEED * dt; p.proj.x += p.proj.vx * s; p.proj.y += p.proj.vy * s; p.proj.travel += s;
+        const tg = p.proj.target;
+        if (tg && Math.hypot(tg.x - p.proj.x, tg.y - p.proj.y) <= HOOK_HIT_R) { p.hook = { x: tg.x, y: tg.y }; p.proj = null; }
+        else if (p.proj.travel > HOOK_RANGE) p.proj = null;
+      }
       if (p.hook) {
-        // hooked: pulled to the anchor over the trees, then let go
+        // hooked: pulled to the anchor over the trees; the energy drains while held
+        p.gas = Math.max(0, p.gas - GAS_HOLD * dt);
         const dx = p.hook.x - p.x, dy = p.hook.y - p.y, d = Math.hypot(dx, dy);
-        if (d <= HOOK_ARRIVE) p.hook = null;
+        if (d <= HOOK_ARRIVE || p.gas <= 0) p.hook = null;
         else { const s = Math.min(d, HOOK_PULL * dt); p.x += (dx / d) * s; p.y += (dy / d) * s; }
         p.x = clamp(p.x, 20, WORLD.w - 20); p.y = clamp(p.y, 20, WORLD.h - 20);
         continue;
       }
+      if (!p.proj) p.gas = Math.min(GAS_MAX, p.gas + GAS_REGEN * dt);
       const idle = this.t - p.inputT > IDLE_S;
       const mx = idle ? 0 : p.mx, my = idle ? 0 : p.my;
       p.x += mx * PLAYER_SPEED * dt; p.y += my * PLAYER_SPEED * dt;
@@ -146,20 +185,22 @@ class Room {
     }
     this.spawnT -= dt;
     if (this.spawnT <= 0 && this.mons.length < MON_MAX && this.alive().length) { this.spawnT = SPAWN_EVERY; this.spawn(); }
-    for (const m of this.mons) {
-      m.flashT = Math.max(0, m.flashT - dt);
-      let target = null, best = Infinity;
-      for (const p of this.alive()) { const d = Math.hypot(p.x - m.x, p.y - m.y); if (d < best) { best = d; target = p; } }
-      if (!target) continue;
-      const dx = target.x - m.x, dy = target.y - m.y, d = Math.hypot(dx, dy) || 1;
-      if (d > MON.reach) {
-        m.x += (dx / d) * MON.speed * dt; m.y += (dy / d) * MON.speed * dt;
-        this.pushOut(m, MON.r);
-      } else {
-        m.hitT -= dt;
-        if (m.hitT <= 0) { m.hitT = MON.hitCd; this.hurt(target, MON.dmg); }
-      }
-    }
+    for (const m of this.mons) this.stepMonster(m, dt);
+  }
+
+  stepMonster(m, dt) {
+    const T = TIERS[m.tier];
+    m.flashT = Math.max(0, m.flashT - dt); m.parryCD = Math.max(0, m.parryCD - dt);
+    m.stun = Math.max(0, m.stun - dt); m.cd = Math.max(0, m.cd - dt);
+    if (m.kx || m.ky) { m.x += m.kx * dt; m.y += m.ky * dt; m.kx *= 0.85; m.ky *= 0.85; if (Math.abs(m.kx) < 1) m.kx = 0; if (Math.abs(m.ky) < 1) m.ky = 0; }
+    if (m.stun > 0) return;
+    let target = null, best = Infinity;
+    for (const p of this.alive()) { const d = Math.hypot(p.x - m.x, p.y - m.y); if (d < best) { best = d; target = p; } }
+    if (!target) return;
+    const dx = target.x - m.x, dy = target.y - m.y, d = Math.hypot(dx, dy) || 1;
+    const touching = d < PLAYER_R + m.r + 3;
+    if (!touching) { m.x += (dx / d) * T.speed * dt; m.y += (dy / d) * T.speed * dt; this.pushOut(m, m.r); }
+    if (touching && m.cd <= 0 && target.hook === null) { this.hurt(target, T.dmg); m.cd = T.cd; }
   }
 
   spawn() {
@@ -167,20 +208,31 @@ class Room {
     for (let i = 0; i < 10; i++) {
       x = 60 + this.rng() * (WORLD.w - 120); y = 60 + this.rng() * (WORLD.h - 120);
       const near = this.alive().some(p => Math.hypot(p.x - x, p.y - y) < SAFE_SPAWN);
-      const blocked = this.solids.some(s => Math.hypot(s.x - x, s.y - y) < s.r + MON.r + 4);
+      const blocked = this.solids.some(s => Math.hypot(s.x - x, s.y - y) < s.r + 25);
       if (!near && !blocked) break;
     }
-    this.mons.push({ id: this.nextId++, x, y, hp: MON.hp, hitT: 0, flashT: 0, kind: Math.floor(this.rng() * 3) });
+    const k = this.pickKind(this.wave());
+    const tier = ROSTER[k].tier, T = TIERS[tier];
+    this.mons.push({ id: this.nextId++, x, y, k, tier, r: T.r, hp: T.hp, flashT: 0, cd: 0.3, stun: 0, parryCD: 0, kx: 0, ky: 0 });
+  }
+
+  // a monster for this wave, weighted as in the single-player game (pickType)
+  pickKind(wave) {
+    const pool = ROSTER.map((m, k) => ({ k, w: TIERS[m.tier].weight, minWave: TIERS[m.tier].minWave })).filter(e => e.minWave <= wave);
+    const total = pool.reduce((s, e) => s + e.w, 0);
+    let r = this.rng() * total;
+    for (const e of pool) { r -= e.w; if (r <= 0) return e.k; }
+    return pool[pool.length - 1].k;
   }
 
   hurt(p, dmg) {
     p.hp -= dmg;
-    if (p.hp <= 0) { p.hp = 0; p.dead = true; p.hook = null; p.respawnT = RESPAWN_S; p.deaths++; }
+    if (p.hp <= 0) { p.hp = 0; p.dead = true; p.hook = null; p.proj = null; p.respawnT = RESPAWN_S; p.deaths++; }
   }
 
   respawn(p) {
     const spot = this.spawnPoint();
-    Object.assign(p, { x: spot.x, y: spot.y, hp: PLAYER_HP, dead: false, respawnT: 0, mx: 0, my: 0, hook: null });
+    Object.assign(p, { x: spot.x, y: spot.y, hp: PLAYER_HP, dead: false, respawnT: 0, mx: 0, my: 0, hook: null, proj: null, gas: GAS_MAX });
   }
 
   // a clear spot, as far as possible from the living players
@@ -201,7 +253,7 @@ class Room {
     const spot = this.spawnPoint(), rec = this.records[token] || { score: 0, kills: 0, deaths: 0 };
     this.players[token] = { name, x: spot.x, y: spot.y, hp: PLAYER_HP, score: rec.score, kills: rec.kills, deaths: rec.deaths,
       dead: false, respawnT: 0, mx: 0, my: 0, inputT: this.t, seenAt: this.wall, face: 1, aim: 0, cd: 0, swingT: 0, swingSeq: 0,
-      hook: null, hookCd: 0, hookSeq: 0 };
+      hook: null, proj: null, hookCd: 0, hookSeq: 0, gas: GAS_MAX };
     return this.players[token];
   }
 
@@ -216,30 +268,37 @@ class Room {
     if (Number.isFinite(+hook) && +hook > p.hookSeq) { p.hookSeq = +hook; this.hookShot(token, p.aim); }
   }
 
-  // one swing. Returns how many monsters it reached and how many it killed.
+  // one slash. A monster may parry it (no damage, it is stunned); otherwise it takes 2.
   attack(token, aim) {
     const p = this.players[token];
-    if (!p || p.dead || p.cd > 0 || p.hook) return { hits: 0, kills: 0 };
+    if (!p || p.dead || p.cd > 0 || p.hook || p.proj) return { hits: 0, kills: 0, parries: 0 };
     p.cd = ATTACK_CD; p.swingT = SWING_S;
-    let hits = 0, kills = 0;
+    let hits = 0, kills = 0, parries = 0;
     for (const m of this.mons.slice()) {
       const dx = m.x - p.x, dy = m.y - p.y, d = Math.hypot(dx, dy);
-      if (d > ATTACK_RANGE + MON.reach) continue;
+      if (d > ATTACK_RANGE + m.r) continue;
       if (angDiff(Math.atan2(dy, dx), aim) > ARC / 2) continue;
-      hits++; m.hp -= 1; m.flashT = 0.15;
+      const nx = d > 1e-3 ? dx / d : 1, ny = d > 1e-3 ? dy / d : 0;
+      if (m.parryCD <= 0 && this.rng() < PARRY_CH[m.tier]) {
+        m.parryCD = 0.9; m.stun = 0.26; m.kx = -nx * 90; m.ky = -ny * 90; parries++;
+        continue;
+      }
+      hits++; m.hp -= SLASH_DMG; m.flashT = 0.15; m.kx = nx * 240; m.ky = ny * 240;
       if (m.hp <= 0) {
         this.mons.splice(this.mons.indexOf(m), 1);
-        p.kills++; p.score += MON.reward; kills++;
+        const pts = TIERS[m.tier].pts;
+        p.kills++; p.score += pts; kills++;
       }
     }
-    return { hits, kills };
+    return { hits, kills, parries };
   }
 
-  // a hook: catches the nearest pillar or ruin in front of the player and pulls the player to it
+  // a hook: the claw flies at the nearest pillar or ruin in front of the player (within the cone), and pulls the player to it
   hookShot(token, aim) {
     const p = this.players[token];
-    if (!p || p.dead || p.hook || p.hookCd > 0) return false;
-    p.hookCd = HOOK_CD;
+    if (!p || p.dead || p.hook || p.proj || p.hookCd > 0) return false;
+    if (p.gas < GAS_FIRE) return false;             // out of energy
+    p.gas -= GAS_FIRE; p.hookCd = 0.3;
     let best = null, bd = Infinity;
     for (const a of this.anchors) {
       const dx = a.x - p.x, dy = a.y - p.y, d = Math.hypot(dx, dy);
@@ -247,8 +306,8 @@ class Room {
       if (angDiff(Math.atan2(dy, dx), aim) > HOOK_CONE) continue;
       if (d < bd) { bd = d; best = a; }
     }
-    if (!best) return false;
-    p.hook = { x: best.x, y: best.y, kind: best.kind };
+    const dir = best ? Math.atan2(best.y - p.y, best.x - p.x) : aim;
+    p.proj = { x: p.x, y: p.y, vx: Math.cos(dir), vy: Math.sin(dir), travel: 0, target: best };
     return true;
   }
 
@@ -258,23 +317,26 @@ class Room {
       w: WORLD.w, h: WORLD.h, forest: FOREST,
       solids: this.solids.map(s => [s.x, s.y, s.r, s.kind]),
       anchors: this.anchors.map(a => [a.x, a.y, a.h, a.kind]),
+      roster: ROSTER.map(m => [m.body, m.tier, m.bodyMax]),
     };
   }
 
   // what everyone in the room sees right now
   snapshot() {
     return {
-      t: +this.t.toFixed(2),
+      t: +this.t.toFixed(2), wave: this.wave(),
       players: Object.entries(this.players).map(([tok, p]) => ({
         id: this.idOf(tok), name: String(p.name).slice(0, 20), x: round(p.x), y: round(p.y),
-        hp: round(p.hp), score: p.score, kills: p.kills, dead: p.dead, rt: p.dead ? Math.ceil(p.respawnT) : 0,
+        hp: round(p.hp), gas: round(p.gas), score: p.score, kills: p.kills, dead: p.dead, rt: p.dead ? Math.ceil(p.respawnT) : 0,
         face: p.face, swing: p.swingT > 0 ? 1 : 0, aim: Math.round(p.aim * 100) / 100,
         moving: (p.mx || p.my) && !p.dead && !p.hook ? 1 : 0,
-        hk: p.hook ? [round(p.hook.x), round(p.hook.y)] : null, hcd: Math.ceil(p.hookCd * 10) / 10,
+        hk: p.hook ? [round(p.hook.x), round(p.hook.y)] : null,
+        pj: p.proj ? [round(p.proj.x), round(p.proj.y)] : null,
+        hcd: Math.ceil(p.hookCd * 10) / 10,
       })),
-      mons: this.mons.map(m => ({ id: m.id, x: round(m.x), y: round(m.y), hp: m.hp, f: m.flashT > 0 ? 1 : 0, k: m.kind })),
+      mons: this.mons.map(m => ({ id: m.id, x: round(m.x), y: round(m.y), hp: m.hp, f: m.flashT > 0 ? 1 : 0, k: m.k, st: m.stun > 0 ? 1 : 0 })),
     };
   }
 }
 
-module.exports = { Room, WORLD, MON, PLAYER_HP, ATTACK_CD, ATTACK_RANGE, HOOK_RANGE, HOOK_CD, buildWorld };
+module.exports = { Room, WORLD, TIERS, ROSTER, PARRY_CH, PLAYER_HP, ATTACK_CD, ATTACK_RANGE, HOOK_RANGE, buildWorld };
