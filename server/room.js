@@ -15,6 +15,7 @@ const MON_MAX = 16;
 const SPAWN_EVERY = 1.1;           // seconds between new monsters
 const IDLE_S = 0.5;                // no input for this long: stand still
 const SAFE_SPAWN = 320;            // monsters do not appear this close to a player
+const LEAVE_MS = 8000;             // no request for this long (real time): the player has left the room
 
 // the same seed gives the same random numbers: the room's monsters come out the same on every run
 function mulberry32(a) {
@@ -41,12 +42,15 @@ class Room {
     this.idOf = idOf || ((t) => String(t).slice(0, 8));
     this.t = 0; this.last = now; this.acc = 0;
     this.players = {};               // token -> player
+    this.records = {};               // token -> score and kills, kept if the player leaves and comes back
+    this.wall = now;                 // real time of the latest request
     this.mons = [];
     this.nextId = 1; this.spawnT = 0;
   }
 
   // ---- time: the room moves only when someone asks for it (no timers, so it works while the host sleeps)
   advance(now) {
+    this.wall = now;
     this.acc += Math.max(0, now - this.last) / 1000; this.last = now;
     let n = 0;
     while (this.acc >= DT && n < 40) { this.step(DT); this.acc -= DT; n++; }
@@ -57,7 +61,8 @@ class Room {
 
   step(dt) {
     this.t += dt;
-    for (const p of Object.values(this.players)) {
+    for (const [tok, p] of Object.entries(this.players)) {
+      if (this.wall - p.seenAt > LEAVE_MS) { this.records[tok] = { score: p.score, kills: p.kills, deaths: p.deaths }; delete this.players[tok]; continue; }
       if (p.dead) { p.respawnT -= dt; if (p.respawnT <= 0) this.respawn(p); continue; }
       p.cd = Math.max(0, p.cd - dt); p.swingT = Math.max(0, p.swingT - dt);
       const idle = this.t - p.inputT > IDLE_S;
@@ -114,10 +119,10 @@ class Room {
 
   // ---- players
   join(token, name) {
-    if (this.players[token]) { this.players[token].name = name; return this.players[token]; }
-    const spot = this.spawnPoint();
-    this.players[token] = { name, x: spot.x, y: spot.y, hp: PLAYER_HP, score: 0, kills: 0, deaths: 0, dead: false, respawnT: 0,
-      mx: 0, my: 0, inputT: this.t, face: 1, aim: 0, cd: 0, swingT: 0, swingSeq: 0 };
+    if (this.players[token]) { this.players[token].name = name; this.players[token].seenAt = this.wall; return this.players[token]; }
+    const spot = this.spawnPoint(), rec = this.records[token] || { score: 0, kills: 0, deaths: 0 };
+    this.players[token] = { name, x: spot.x, y: spot.y, hp: PLAYER_HP, score: rec.score, kills: rec.kills, deaths: rec.deaths,
+      dead: false, respawnT: 0, mx: 0, my: 0, inputT: this.t, seenAt: this.wall, face: 1, aim: 0, cd: 0, swingT: 0, swingSeq: 0 };
     return this.players[token];
   }
 
@@ -125,7 +130,7 @@ class Room {
     const p = this.players[token]; if (!p) return;
     let x = Number.isFinite(+mx) ? clamp(+mx, -1, 1) : 0, y = Number.isFinite(+my) ? clamp(+my, -1, 1) : 0;
     const len = Math.hypot(x, y); if (len > 1) { x /= len; y /= len; }
-    p.mx = x; p.my = y; p.inputT = this.t;
+    p.mx = x; p.my = y; p.inputT = this.t; p.seenAt = this.wall;
     if (Number.isFinite(+aim)) p.aim = +aim;
     // a new swing: the counter goes up once per press, so a repeated request does not swing twice
     if (Number.isFinite(+swing) && +swing > p.swingSeq) { p.swingSeq = +swing; this.attack(token, p.aim); }

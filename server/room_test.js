@@ -14,7 +14,7 @@ const idOf = (t) => 'pub' + String(t).length;   // a public id that does not con
 // 2) monsters come, the count is capped, and nobody spawns on top of a player
 {
   const r = new Room(7, 0, idOf); r.join('a', 'A');
-  r.advance(60000);
+  for (let i = 0; i < 60; i++) { r.input('a', { mx: 0, my: 0, aim: 0 }); r.advance(r.last + 1000); }   // a minute, the player keeps talking
   ok(r.mons.length > 0 && r.mons.length <= 16, `monsters appear and stay under the cap (${r.mons.length})`);
   const onTop = r.mons.some(m => Math.hypot(m.x - r.players.a.x, m.y - r.players.a.y) < 20);
   ok(!onTop, 'no monster is spawned on top of the player');
@@ -81,6 +81,19 @@ const idOf = (t) => 'pub' + String(t).length;   // a public id that does not con
 {
   const r = new Room(6, 0, idOf); r.join('secret-token-123', 'A');
   ok(!JSON.stringify(r.snapshot()).includes('secret-token-123'), 'the snapshot shows the public id, not the token');
+}
+
+// 9) a player who goes quiet for 8 seconds of real time leaves the room; coming back keeps the score
+{
+  const r = new Room(8, 0, idOf); const a = r.join('a', 'A'); r.join('b', 'B');
+  r.input('a', { mx: 0, my: 0, aim: 0 });
+  a.score = 40; a.kills = 4;
+  r.advance(3000);
+  r.input('b', { mx: 0, my: 0, aim: 0 });              // only b keeps talking
+  r.advance(9000);
+  ok(!r.players.a && !!r.players.b, 'a player silent for 8 seconds is removed from the room');
+  const back = r.join('a', 'A');
+  ok(back.score === 40 && back.kills === 4, 'coming back keeps the score');
 }
 
 console.log(fails ? 'FAILED (room)' : 'ALL PASSED (room)');

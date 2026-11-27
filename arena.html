@@ -38,7 +38,7 @@ const SHARED = { speed: 190, cd: 0.45, range: 80, arc: Math.PI * 0.6, swingS: 0.
 const Q = new URLSearchParams(location.search);
 const API = (Q.get('api') || '').replace(/\/$/, ''), ARENA = Q.get('arena'), TOKEN = Q.get('token');
 let me = null, meId = null, snap = null, prev = null, snapT = 0, online = false, errorText = null;
-let swingSeq = 0, cdLeft = 0, swingLeft = 0, face = 1, aim = 0, aimFromMouse = 0;
+let swingSeq = 0, cdLeft = 0, swingLeft = 0, face = 1, aim = 0, aimFromMouse = 0, hurtT = 0, lastHp = null;
 const keys = new Set(); let joy = { x: 0, y: 0, on: false, ox: 0, oy: 0 };
 const cvs = document.getElementById('c'), ctx = cvs.getContext('2d');
 let W = 0, H = 0, DPR = 1;
@@ -190,6 +190,13 @@ function draw(now) {
     ctx.save(); ctx.strokeStyle = cdLeft > 0 ? 'rgba(255,255,255,.12)' : 'rgba(242,134,43,.6)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(W / 2, H / 2 + 6, 30, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
   }
+  // the screen reddens when a monster hits you, and says so when you are down
+  if (hurtT > 0) { ctx.save(); ctx.globalAlpha = Math.min(0.45, hurtT); ctx.fillStyle = '#8a0000'; ctx.fillRect(0, 0, W, H); ctx.restore(); }
+  if (me && me.dead) {
+    ctx.save(); ctx.fillStyle = 'rgba(40,0,0,.45)'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#ffd9a8'; ctx.font = '600 22px system-ui,sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('ล้มลงแล้ว — กำลังเกิดใหม่', W / 2, H / 2 - 70); ctx.restore();
+  }
   const st = document.getElementById('status');
   if (errorText) { st.style.display = 'block'; st.textContent = errorText; }
   else if (!online && !snap) { st.style.display = 'block'; st.textContent = 'กำลังเชื่อมต่อ...'; }
@@ -221,7 +228,9 @@ function frame(now) {
     if (mv.x) face = mv.x > 0 ? 1 : -1;
     me.face = face;
   }
-  cdLeft = Math.max(0, cdLeft - dt); swingLeft = Math.max(0, swingLeft - dt);
+  cdLeft = Math.max(0, cdLeft - dt); swingLeft = Math.max(0, swingLeft - dt); hurtT = Math.max(0, hurtT - dt);
+  if (me && lastHp !== null && me.hp < lastHp) hurtT = 0.35;
+  if (me) lastHp = me.hp;
   draw(now); hud();
   requestAnimationFrame(frame);
 }
