@@ -1,7 +1,8 @@
 // Zombie Warehouse arena server (no dependencies). Plain HTTP + JSON.
 //  POST /api/join        -> the current open arena, or the room you pick ({arena}) if it exists and is not full
 //  GET  /api/arenas      -> the rooms with players in them now, with seed and count
-//  POST /api/room/sync   -> the shared arena: send your moves and swings, get the monsters and players back
+//  POST /api/room/sync   -> the shared arena: send your moves, swings and hooks, get the room back
+//  GET  /api/room/world  -> the field (trees, pillars, ruins), sent once
 //  POST /api/presence    -> a player's position/state in the arena (shared arena sync, ~3 times a second)
 //  GET  /api/presence?arena=...  -> who is in the arena now
 //  POST /api/submit      -> a finished run: the server REPLAYS it with the same seed and inputs and only accepts
@@ -139,6 +140,12 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') return send(res, 204, {});
   const url = new URL(req.url, 'http://x');
   try {
+    if (req.method === 'GET' && url.pathname === '/api/room/world') {
+      // the field of the room (trees, pillars, ruins): sent once, the same for everyone in the room
+      const A = state.arenas[url.searchParams.get('arena') || ''];
+      if (!A) return send(res, 404, { ok: false, error: 'no such room' });
+      return send(res, 200, roomFor(A).layout());
+    }
     if (req.method === 'POST' && url.pathname === '/api/room/sync') {
       // one request each way, about 10 times a second: send what I do, get the whole room back
       const b = await readBody(req).catch(() => ({}));
@@ -149,7 +156,7 @@ const server = http.createServer(async (req, res) => {
       const room = roomFor(A);
       room.advance(Date.now());
       room.join(b.token, tok.name);
-      room.input(b.token, { mx: b.mx, my: b.my, aim: b.aim, swing: b.swing });
+      room.input(b.token, { mx: b.mx, my: b.my, aim: b.aim, swing: b.swing, hook: b.hook });
       return send(res, 200, Object.assign({ you: peerId(b.token) }, room.snapshot()));
     }
     if (req.method === 'GET' && url.pathname === '/api/arenas') {

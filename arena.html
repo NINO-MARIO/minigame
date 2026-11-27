@@ -3,89 +3,157 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Zombie Warehouse · สนามร่วม</title>
+<title>Zombie Warehouse · ทุ่งหญ้าร่วม</title>
 <style>
-  :root{--bg:#0d0b0a;--txt:#ece7d8;--mut:#8f9585;--orange:#f2862b;--panel:rgba(20,22,18,.82);--line:#2c3228}
-  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
+  :root{--txt:#ece7d8;--mut:#b9c2a6;--orange:#f2862b;--panel:rgba(18,22,16,.8);--line:#33402c}
+  html,body{margin:0;height:100%;background:#0c0e0a;color:var(--txt);font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
   canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
   .hud{position:fixed;pointer-events:none;font:600 13px system-ui,sans-serif;text-shadow:0 1px 2px #000}
-  #me{left:12px;top:12px;background:var(--panel);border:1px solid var(--line);padding:10px 12px;min-width:170px}
+  #me{left:12px;top:12px;background:var(--panel);border:1px solid var(--line);padding:10px 12px;min-width:180px;border-radius:4px}
   #me b{color:var(--orange);letter-spacing:1px;font-size:12px}
   .bar{height:8px;background:#2a1a14;margin:6px 0;border:1px solid #000}
   .bar i{display:block;height:100%;background:#c8553d;width:100%}
-  #board{right:12px;top:12px;background:var(--panel);border:1px solid var(--line);padding:10px 12px;min-width:200px;max-height:55vh;overflow:hidden}
+  #board{right:12px;top:12px;background:var(--panel);border:1px solid var(--line);padding:10px 12px;min-width:200px;max-height:55vh;overflow:hidden;border-radius:4px}
   #board div{display:flex;justify-content:space-between;gap:12px;padding:2px 0}
-  #help{left:50%;transform:translateX(-50%);bottom:10px;color:var(--mut);font-size:12px;white-space:nowrap}
-  #status{left:50%;transform:translateX(-50%);top:46%;color:#f4b28a;font-size:15px;display:none}
-  .btn{pointer-events:auto;position:fixed;left:12px;bottom:12px;background:none;border:1px solid #6b7262;color:var(--txt);padding:8px 14px;font:inherit;cursor:pointer}
-  #leave{left:auto;right:12px;bottom:12px}
+  #help{left:50%;transform:translateX(-50%);bottom:8px;color:var(--mut);font-size:12px;white-space:nowrap;text-align:center}
+  #status{left:50%;transform:translateX(-50%);top:46%;color:#f4d2a6;font-size:15px;display:none;background:var(--panel);padding:8px 12px;border-radius:4px}
+  .btn{pointer-events:auto;position:fixed;background:rgba(18,22,16,.8);border:1px solid #6b7262;color:var(--txt);padding:8px 14px;font:inherit;cursor:pointer;border-radius:4px}
+  .ab{position:fixed;bottom:22px;width:84px;height:84px;border-radius:50%;background:rgba(18,22,16,.72);border:2px solid #a0a88f;color:#fff;font:700 15px system-ui,sans-serif;touch-action:none;pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .ab:active{transform:scale(.95)}
+  #bSwing{right:22px;border-color:var(--orange)}
+  #bHook{right:118px}
+  #leave{left:12px;bottom:12px}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="me" class="hud"><b>สนามร่วม</b><div id="roomName" style="color:var(--mut);font-size:12px"></div><div>HP <span id="hpTxt">100</span></div><div class="bar"><i id="hpBar"></i></div><div>คะแนน <span id="scTxt">0</span> · ซอมบี้ที่ฆ่า <span id="kTxt">0</span></div></div>
+<div id="me" class="hud"><b>ทุ่งหญ้าร่วม</b><div id="roomName" style="color:var(--mut);font-size:12px"></div><div>HP <span id="hpTxt">100</span></div><div class="bar"><i id="hpBar"></i></div><div>คะแนน <span id="scTxt">0</span> · ซอมบี้ที่ฆ่า <span id="kTxt">0</span></div></div>
 <div id="board" class="hud"><b style="color:var(--orange);letter-spacing:1px;font-size:12px">ในสนามนี้</b><div id="boardList"></div></div>
-<div id="help" class="hud">เดิน: WASD / ลูกศร (มือถือ: ลากซ้าย) · ฟัน: คลิก / Space / แตะขวา</div>
+<div id="help" class="hud">เดิน: WASD / ลูกศร (มือถือ: ลากด้านซ้าย) · ฟัน: Space / คลิก · ตะขอ: F / คลิกขวา</div>
 <div id="status" class="hud">กำลังเชื่อมต่อ...</div>
-<a class="btn" href="index.html">กลับหน้าหลัก</a>
+<button id="bHook" class="ab">ตะขอ</button>
+<button id="bSwing" class="ab">ฟัน</button>
+<a class="btn hud-btn" id="leave" href="index.html" style="pointer-events:auto">กลับหน้าหลัก</a>
 <script>
 // ---- the same sprite data as the single-player game (copied from minigame.html)
 const MIKA = {"frames":{"f01":{"x":250,"y":374,"w":116,"h":132,"kind":"char","ax":75.58,"ay":57.0,"side":-1},"f02":{"x":125,"y":374,"w":123,"h":134,"kind":"char","ax":76.25,"ay":57.0,"side":-1},"f03":{"x":0,"y":512,"w":87,"h":130,"kind":"char","ax":46.0,"ay":57.0,"side":-1},"f04":{"x":116,"y":644,"w":112,"h":126,"kind":"char","ax":49.2,"ay":57.0,"side":1},"f05":{"x":89,"y":512,"w":116,"h":129,"kind":"char","ax":48.72,"ay":57.0,"side":1},"f06":{"x":368,"y":374,"w":118,"h":132,"kind":"char","ax":48.48,"ay":57.0,"side":1},"f07":{"x":207,"y":512,"w":115,"h":129,"kind":"char","ax":48.55,"ay":57.0,"side":1},"f08":{"x":324,"y":512,"w":111,"h":127,"kind":"char","ax":47.52,"ay":57.0,"side":1},"f09":{"x":0,"y":374,"w":123,"h":136,"kind":"char","ax":77.21,"ay":57.0,"side":-1},"f10":{"x":0,"y":773,"w":98,"h":121,"kind":"char","ax":57.33,"ay":57.0,"side":-1},"f11":{"x":100,"y":773,"w":83,"h":119,"kind":"char","ax":43.4,"ay":57.0,"side":-1},"f12":{"x":221,"y":0,"w":175,"h":137,"kind":"char","ax":41.95,"ay":57.0,"side":1},"f13":{"x":0,"y":0,"w":219,"h":372,"kind":"vfx","ax":109.5,"ay":186.0,"side":1},"f14":{"x":185,"y":773,"w":140,"h":119,"kind":"char","ax":32.73,"ay":57.0,"side":1},"f15":{"x":325,"y":644,"w":108,"h":123,"kind":"char","ax":49.27,"ay":57.0,"side":1},"f16":{"x":327,"y":773,"w":111,"h":113,"kind":"char","ax":49.03,"ay":57.0,"side":1},"f17":{"x":230,"y":644,"w":93,"h":126,"kind":"char","ax":52.38,"ay":57.0,"side":-1},"f18":{"x":81,"y":896,"w":79,"h":82,"kind":"char","ax":37.91,"ay":57.0,"side":1},"f19":{"x":0,"y":896,"w":79,"h":109,"kind":"char","ax":37.7,"ay":57.0,"side":1},"f20":{"x":0,"y":644,"w":114,"h":127,"kind":"char","ax":46.5,"ay":57.0,"side":1}}};
 const SPR = {"Elite1_body1": {"x": 205, "y": 0, "w": 64, "h": 100}, "jiangshi1_zombie_body1": {"x": 53, "y": 296, "w": 27, "h": 36}, "Elite2_body": {"x": 121, "y": 0, "w": 82, "h": 113}};
-const SHARED = { speed: 190, cd: 0.45, range: 80, arc: Math.PI * 0.6, swingS: 0.25, world: { w: 1600, h: 1000 } };
+// the numbers the server uses, so the picture moves the same way on screen
+const RULE = { speed: 190, r: 16, cd: 0.45, range: 80, arc: Math.PI * 0.6, swingS: 0.25, hookCd: 1.2, hookRange: 340, hookCone: 0.42 };
+const TAU = Math.PI * 2;
 
-// ---- the room: where I am, the shared monsters and the other players come from the server
+// ---- the room: the field, the monsters and the other players come from the server
 const Q = new URLSearchParams(location.search);
 const API = (Q.get('api') || '').replace(/\/$/, ''), ARENA = Q.get('arena'), TOKEN = Q.get('token');
+let world = null, groundTile = null, forestTile = null;
 let me = null, meId = null, snap = null, prev = null, snapT = 0, online = false, errorText = null;
-let swingSeq = 0, cdLeft = 0, swingLeft = 0, face = 1, aim = 0, aimFromMouse = 0, hurtT = 0, lastHp = null;
-const keys = new Set(); let joy = { x: 0, y: 0, on: false, ox: 0, oy: 0 };
+let swingSeq = 0, hookSeq = 0, cdLeft = 0, swingLeft = 0, hookCdLeft = 0, face = 1, aim = 0, aimFromMouse = 0, hurtT = 0, lastHp = null;
+const keys = new Set(); let joy = { on: false, ox: 0, oy: 0, px: 0, py: 0 };
 const cvs = document.getElementById('c'), ctx = cvs.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 const MKI = new Image(); let mkReady = false; MKI.onload = () => { mkReady = true; }; MKI.src = 'assets/mika_sheet.webp';
 const ZI = new Image(); let zReady = false; ZI.onload = () => { zReady = true; }; ZI.src = 'assets/zombie_sheet.webp';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
+const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; return Math.abs(d); };
 function resize() { DPR = window.devicePixelRatio || 1; W = innerWidth; H = innerHeight; cvs.width = W * DPR; cvs.height = H * DPR; }
 addEventListener('resize', resize); resize();
+
+// ---- the field: loaded once from the room
+async function loadWorld() {
+  if (world || !API || !ARENA) return;
+  try {
+    const r = await fetch(API + '/api/room/world?arena=' + encodeURIComponent(ARENA), { cache: 'no-store' });
+    if (!r.ok) throw new Error('world');
+    const j = await r.json();
+    world = { w: j.w, h: j.h, forest: j.forest,
+      solids: j.solids.map(([x, y, r, k]) => ({ x, y, r, kind: k })),
+      anchors: j.anchors.map(([x, y, h, k]) => ({ x, y, h, kind: k })) };
+    makeTiles();
+  } catch (e) { setTimeout(loadWorld, 1500); }
+}
+// grass and forest floor, drawn once as small repeating tiles
+function makeTile(base, tufts, dots, seedN) {
+  const t = document.createElement('canvas'); t.width = t.height = 256;
+  const g = t.getContext('2d'); let s = seedN;
+  const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  g.fillStyle = base; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < tufts; i++) {
+    const x = R() * 256, y = R() * 256, a = (R() - 0.5) * 0.8, l = 4 + R() * 6;
+    g.strokeStyle = R() < 0.5 ? 'rgba(255,255,255,.09)' : 'rgba(0,0,0,.14)';
+    g.lineWidth = 1.2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y - Math.sin(a) * l - 3); g.stroke();
+  }
+  for (let i = 0; i < dots; i++) {
+    g.fillStyle = R() < 0.6 ? 'rgba(238,236,160,.45)' : 'rgba(255,255,255,.35)';
+    g.beginPath(); g.arc(R() * 256, R() * 256, 1 + R() * 1.4, 0, TAU); g.fill();
+  }
+  return t;
+}
+function makeTiles() {
+  groundTile = ctx.createPattern(makeTile('#6f8e45', 900, 40, 7), 'repeat');
+  forestTile = ctx.createPattern(makeTile('#2f4a2c', 700, 12, 11), 'repeat');
+}
 
 // ---- moving: the keyboard, or the joystick on a phone
 function moveVec() {
   let x = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
   let y = (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0);
-  if (joy.on) { x = joy.x; y = joy.y; }
+  if (joy.on) { x = clamp((joy.px - joy.ox) / 60, -1, 1); y = clamp((joy.py - joy.oy) / 60, -1, 1); }
   const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
   return { x, y };
 }
 addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'Space' && !e.repeat) swing();
+  if ((e.code === 'KeyF' || e.code === 'KeyQ') && !e.repeat) hook();
   if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 
-// ---- swinging: pressed locally at once (the feel), the server decides who it hits
+// ---- swinging and hooking: pressed here at once (the feel); the server decides what they catch
 function swing() {
-  if (!me || me.dead || cdLeft > 0) return;
-  cdLeft = SHARED.cd; swingLeft = SHARED.swingS; swingSeq++;
+  if (!me || me.dead || cdLeft > 0 || me.hooked) return;
+  cdLeft = RULE.cd; swingLeft = RULE.swingS; swingSeq++;
 }
+function hook() {
+  if (!me || me.dead || hookCdLeft > 0 || me.hooked) return;
+  hookCdLeft = RULE.hookCd; hookSeq++;
+}
+function aimNow() {
+  if (performance.now() - aimFromMouse < 3000) return aim;
+  const mv = moveVec(); return (mv.x || mv.y) ? Math.atan2(mv.y, mv.x) : aim;
+}
+// the pillar or ruin the hook would catch right now (for the highlight)
+function hookTarget() {
+  if (!world || !me || me.dead || me.hooked) return null;
+  const a = aimNow(); let best = null, bd = Infinity;
+  for (const p of world.anchors) {
+    const dx = p.x - me.x, dy = p.y - me.y, d = Math.hypot(dx, dy);
+    if (d > RULE.hookRange || d < 30) continue;
+    if (angDiff(Math.atan2(dy, dx), a) > RULE.hookCone) continue;
+    if (d < bd) { bd = d; best = p; }
+  }
+  return best;
+}
+// buttons on the phone (and the mouse)
+const bSwing = document.getElementById('bSwing'), bHook = document.getElementById('bHook');
+bSwing.addEventListener('pointerdown', (e) => { e.preventDefault(); swing(); });
+bHook.addEventListener('pointerdown', (e) => { e.preventDefault(); hook(); });
+cvs.addEventListener('contextmenu', (e) => { e.preventDefault(); aim = Math.atan2(e.clientY - H / 2, e.clientX - W / 2); aimFromMouse = performance.now(); hook(); });
+// the screen: left side drags a joystick (touch); a tap on the right swings; the mouse aims and swings
 cvs.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'touch') {
-    if (e.clientX < W / 2) { joy = { x: 0, y: 0, on: true, ox: e.clientX, oy: e.clientY }; return; }
-    aim = Math.atan2(e.clientY - H / 2, e.clientX - W / 2); aimFromMouse = performance.now(); swing();
-    return;
+    if (e.clientX < W / 2) { joy = { on: true, ox: e.clientX, oy: e.clientY, px: e.clientX, py: e.clientY }; return; }
+    aim = Math.atan2(e.clientY - H / 2, e.clientX - W / 2); aimFromMouse = performance.now(); swing(); return;
   }
-  aim = Math.atan2(e.clientY - H / 2, e.clientX - W / 2); aimFromMouse = performance.now(); swing();
+  if (e.button === 0) { aim = Math.atan2(e.clientY - H / 2, e.clientX - W / 2); aimFromMouse = performance.now(); swing(); }
 });
 cvs.addEventListener('pointermove', (e) => {
-  if (e.pointerType === 'touch') {
-    if (joy.on) { const dx = (e.clientX - joy.ox) / 60, dy = (e.clientY - joy.oy) / 60, l = Math.hypot(dx, dy) || 1; joy.x = clamp(dx / Math.max(1, l), -1, 1); joy.y = clamp(dy / Math.max(1, l), -1, 1); }
-    return;
-  }
+  if (e.pointerType === 'touch') { if (joy.on) { joy.px = e.clientX; joy.py = e.clientY; } return; }
   aim = Math.atan2(e.clientY - H / 2, e.clientX - W / 2); aimFromMouse = performance.now();
 });
-const endJoy = () => { joy = { x: 0, y: 0, on: false, ox: 0, oy: 0 }; };
+const endJoy = () => { joy = { on: false, ox: 0, oy: 0, px: 0, py: 0 }; };
 cvs.addEventListener('pointerup', endJoy); cvs.addEventListener('pointercancel', endJoy);
 
 // ---- talking to the room: about 10 times a second
@@ -94,7 +162,7 @@ async function sync() {
   const mv = moveVec();
   try {
     const r = await fetch(API + '/api/room/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ arena: ARENA, token: TOKEN, mx: mv.x, my: mv.y, aim: aimNow(), swing: swingSeq }) });
+      body: JSON.stringify({ arena: ARENA, token: TOKEN, mx: mv.x, my: mv.y, aim: aimNow(), swing: swingSeq, hook: hookSeq }) });
     if (r.status === 403) { errorText = 'เข้าสนามนี้ไม่ได้แล้ว กลับไปเข้าใหม่จากหน้าแรก'; online = false; return; }
     const j = await r.json();
     if (!Array.isArray(j.players)) return;
@@ -102,16 +170,14 @@ async function sync() {
     const mine = j.players.find(p => p.id === meId);
     if (mine) {
       if (!me) me = { x: mine.x, y: mine.y };
-      else if (Math.hypot(mine.x - me.x, mine.y - me.y) > 90) { me.x = mine.x; me.y = mine.y; }   // far off (respawn or a lost moment): take the server's place
-      Object.assign(me, { hp: mine.hp, score: mine.score, kills: mine.kills, dead: mine.dead, rt: mine.rt });
+      if (mine.hk) { me.x = lerp(me.x, mine.x, 0.6); me.y = lerp(me.y, mine.y, 0.6); }       // the hook drives: follow the server
+      else if (Math.hypot(mine.x - me.x, mine.y - me.y) > 90) { me.x = mine.x; me.y = mine.y; }   // far off: take the server's place
+      Object.assign(me, { hp: mine.hp, score: mine.score, kills: mine.kills, dead: mine.dead, rt: mine.rt, hooked: !!mine.hk, hk: mine.hk });
+      hookCdLeft = Math.max(hookCdLeft, mine.hcd || 0);
     }
   } catch (e) { online = false; errorText = 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กำลังลองใหม่...'; }
 }
-function aimNow() {
-  if (performance.now() - aimFromMouse < 3000) return aim;
-  const mv = moveVec(); return (mv.x || mv.y) ? Math.atan2(mv.y, mv.x) : aim;
-}
-setInterval(sync, 100); sync();
+setInterval(sync, 100); sync(); loadWorld();
 
 // ---- what to draw: the server's picture, smoothed between two samples
 function between(list, prevList, id, now) {
@@ -120,6 +186,15 @@ function between(list, prevList, id, now) {
   const t = clamp((now - snapT) / 110, 0, 1);
   return old ? { ...cur, x: lerp(old.x, cur.x, t), y: lerp(old.y, cur.y, t) } : cur;
 }
+// the same walls as the server, so my own walking stops at the same trees
+function pushOut(e, r) {
+  if (!world) return;
+  for (const s of world.solids) {
+    const dx = e.x - s.x, dy = e.y - s.y, d = Math.hypot(dx, dy), min = s.r + r;
+    if (d < min) { const k = d || 0.001; e.x = s.x + (dx / k) * min; e.y = s.y + (dy / k) * min; }
+  }
+}
+
 function drawMika(id, x, y, ang, f, s, alpha) {
   const d = MIKA.frames[id]; if (!d || !mkReady) return;
   const side = d.side === undefined ? 1 : d.side;
@@ -128,13 +203,14 @@ function drawMika(id, x, y, ang, f, s, alpha) {
 }
 const IDLE = ['f20','f01'], WALK = ['f04','f05','f07','f08'], SPIN = ['f03','f09','f01','f02','f10','f11','f17'];
 const pick = (list, fps, t) => list[Math.floor(t * fps) % list.length];
-function frameFor(moving, swinging, t) {
+function frameFor(moving, swinging, hooked, t) {
+  if (hooked) return pick(WALK, 6, t);
   if (swinging) return pick(SPIN, 26, t);
   if (moving) return pick(WALK, 8, t);
   return pick(IDLE, 2, t);
 }
 const KINDS = ['Elite1_body1', 'jiangshi1_zombie_body1', 'Elite2_body'];
-function drawMonster(m, sx, sy, now) {
+function drawMonster(m, sx, sy) {
   const s = SPR[KINDS[m.k % KINDS.length]] || SPR['Elite1_body1']; if (!s || !zReady) return;
   const k = 0.7;
   ctx.save();
@@ -143,8 +219,8 @@ function drawMonster(m, sx, sy, now) {
   ctx.restore();
 }
 function drawPlayer(p, sx, sy, swinging, moving, t, alpha, label) {
-  const f = frameFor(moving, swinging, t);
-  ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.32)'; ctx.beginPath(); ctx.ellipse(sx, sy + 7, 13, 5, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  const f = frameFor(moving, swinging, !!p.hooked || !!p.hk, t);
+  ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.32)'; ctx.beginPath(); ctx.ellipse(sx, sy + 7, 13, 5, 0, 0, TAU); ctx.fill(); ctx.restore();
   drawMika(f, sx, sy, 0, p.face || 1, 0.42, alpha);
   ctx.save(); ctx.font = '600 11px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
   ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.fillStyle = label === 'me' ? '#ffd9a8' : '#cfe9ff';
@@ -153,44 +229,108 @@ function drawPlayer(p, sx, sy, swinging, moving, t, alpha, label) {
 }
 function drawSwing(x, y, aimA, alpha) {
   ctx.save(); ctx.globalAlpha = alpha; ctx.strokeStyle = 'rgba(255,240,210,.85)'; ctx.lineWidth = 4; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.arc(x, y, SHARED.range, aimA - SHARED.arc / 2, aimA + SHARED.arc / 2); ctx.stroke(); ctx.restore();
+  ctx.beginPath(); ctx.arc(x, y, RULE.range, aimA - RULE.arc / 2, aimA + RULE.arc / 2); ctx.stroke(); ctx.restore();
+}
+function drawCable(x, y, hk, alpha) {
+  // the hook's cable from the hand to the anchor, with its claw
+  ctx.save(); ctx.globalAlpha = alpha; ctx.strokeStyle = 'rgba(235,240,230,.9)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x, y - 26); ctx.lineTo(hk[0], hk[1]); ctx.stroke();
+  ctx.fillStyle = '#d8dcd0'; ctx.beginPath(); ctx.arc(hk[0], hk[1], 4, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+
+// ---- the things of the field
+function drawTree(t) {
+  const r = t.r;
+  ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(t.x, t.y + 4, r * 1.25, r * 0.5, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#4a3424'; ctx.fillRect(t.x - 4, t.y - 14, 8, 16);
+  ctx.fillStyle = '#1d3a20'; ctx.beginPath(); ctx.arc(t.x, t.y - r * 1.5, r * 1.55, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#2d5a2e'; ctx.beginPath(); ctx.arc(t.x - r * 0.35, t.y - r * 1.75, r * 1.05, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#44803c'; ctx.beginPath(); ctx.arc(t.x + r * 0.25, t.y - r * 2.0, r * 0.55, 0, TAU); ctx.fill();
+}
+function drawPillar(a, lit) {
+  ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(a.x, a.y + 3, 22, 8, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#7d766a'; ctx.fillRect(a.x - 14, a.y - a.h, 28, a.h);
+  ctx.fillStyle = '#5a5448'; ctx.fillRect(a.x + 6, a.y - a.h, 8, a.h);
+  ctx.fillStyle = '#b1a998'; ctx.fillRect(a.x - 19, a.y - a.h - 9, 38, 11);
+  ctx.fillStyle = '#4f6d3a'; ctx.beginPath(); ctx.arc(a.x - 10, a.y - 4, 5, 0, TAU); ctx.arc(a.x + 9, a.y - 2, 4, 0, TAU); ctx.fill();
+  if (lit) { ctx.save(); ctx.strokeStyle = 'rgba(255,220,140,.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(a.x, a.y - a.h - 4, 18, 0, TAU); ctx.stroke(); ctx.restore(); }
+}
+function drawRuinBlock(s) {
+  ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(s.x, s.y + 4, s.r * 1.1, s.r * 0.45, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#6e685c'; ctx.fillRect(s.x - s.r, s.y - s.r * 1.3, s.r * 2, s.r * 1.6);
+  ctx.fillStyle = '#9a9283'; ctx.fillRect(s.x - s.r, s.y - s.r * 1.3, s.r * 2, 7);
+  ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 1.5; ctx.beginPath();
+  ctx.moveTo(s.x - s.r * 0.3, s.y - s.r * 1.1); ctx.lineTo(s.x + s.r * 0.1, s.y - s.r * 0.2); ctx.stroke();
+}
+function drawRuinTower(a, lit) {
+  // the tall broken piece in the middle of a ruin: a column with a jagged top
+  ctx.fillStyle = '#7f786b'; ctx.beginPath();
+  ctx.moveTo(a.x - 16, a.y); ctx.lineTo(a.x - 16, a.y - a.h); ctx.lineTo(a.x - 4, a.y - a.h - 14); ctx.lineTo(a.x + 6, a.y - a.h + 6);
+  ctx.lineTo(a.x + 16, a.y - a.h - 4); ctx.lineTo(a.x + 16, a.y); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#5b5549'; ctx.fillRect(a.x + 4, a.y - a.h + 10, 12, a.h - 10);
+  if (lit) { ctx.save(); ctx.strokeStyle = 'rgba(255,220,140,.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(a.x, a.y - a.h - 6, 18, 0, TAU); ctx.stroke(); ctx.restore(); }
 }
 
 function draw(now) {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  ctx.fillStyle = '#0d0b0a'; ctx.fillRect(0, 0, W, H);
-  const cx = me ? me.x : SHARED.world.w / 2, cy = me ? me.y : SHARED.world.h / 2;
+  ctx.fillStyle = '#0c0e0a'; ctx.fillRect(0, 0, W, H);
+  const cx = me ? me.x : (world ? world.w / 2 : 1200), cy = me ? me.y : (world ? world.h / 2 : 800);
   const ox = W / 2 - cx, oy = H / 2 - cy;
   ctx.save(); ctx.translate(ox, oy);
-  // the floor and the walls
-  ctx.fillStyle = '#16140f'; ctx.fillRect(0, 0, SHARED.world.w, SHARED.world.h);
-  ctx.strokeStyle = 'rgba(255,255,255,.04)'; ctx.lineWidth = 1; ctx.beginPath();
-  for (let x = 0; x <= SHARED.world.w; x += 80) { ctx.moveTo(x, 0); ctx.lineTo(x, SHARED.world.h); }
-  for (let y = 0; y <= SHARED.world.h; y += 80) { ctx.moveTo(0, y); ctx.lineTo(SHARED.world.w, y); }
-  ctx.stroke();
-  ctx.strokeStyle = '#4a4232'; ctx.lineWidth = 6; ctx.strokeRect(0, 0, SHARED.world.w, SHARED.world.h);
-  if (snap) {
-    // monsters, the other players, then me
-    for (const m of snap.mons) { const q = between(snap.mons, prev && prev.mons, m.id, now); if (q) drawMonster(q, q.x, q.y, now); }
-    for (const p of snap.players) {
-      if (p.id === meId) continue;
-      const q = between(snap.players, prev && prev.players, p.id, now); if (!q) continue;
-      if (q.dead) continue;
-      if (q.swing) drawSwing(q.x, q.y, q.aim, 0.6);
-      drawPlayer(q, q.x, q.y, !!q.swing, !!q.moving, now / 1000, 0.92, 'other');
+  const WW = world ? world.w : 2400, WH = world ? world.h : 1600;
+  // the grass field and the forest floor
+  ctx.fillStyle = groundTile || '#6f8e45'; ctx.fillRect(0, 0, WW, WH);
+  if (world) { ctx.fillStyle = forestTile || '#2f4a2c'; ctx.fillRect(world.forest.x, world.forest.y, world.forest.w, world.forest.h);
+    ctx.strokeStyle = 'rgba(20,30,15,.5)'; ctx.lineWidth = 3; ctx.setLineDash([10, 8]); ctx.strokeRect(world.forest.x, world.forest.y, world.forest.w, world.forest.h); ctx.setLineDash([]); }
+  ctx.strokeStyle = '#3f4a2e'; ctx.lineWidth = 8; ctx.strokeRect(0, 0, WW, WH);
+
+  // what stands in the field, drawn back to front (by its base) together with the monsters and players
+  const items = [];
+  const left = -ox - 200, right = -ox + W + 200, top = -oy - 300, bottom = -oy + H + 200;
+  const seen = (x, y) => x > left && x < right && y > top && y < bottom;
+  if (world) {
+    for (const s of world.solids) if (seen(s.x, s.y)) items.push({ y: s.y, fn: () => s.kind === 'tree' ? drawTree(s) : drawRuinBlock(s) });
+    for (const a of world.anchors) if (seen(a.x, a.y)) {
+      const lit = hookTarget() === a;
+      items.push({ y: a.y, fn: () => a.kind === 'pillar' ? drawPillar(a, lit) : drawRuinTower(a, lit) });
     }
   }
-  if (me && !me.dead) {
-    if (swingLeft > 0) drawSwing(me.x, me.y, aimNow(), 0.8);
-    drawPlayer(me, me.x, me.y, swingLeft > 0, moveVec().x || moveVec().y, now / 1000, 1, 'me');
-  } else if (me) {
-    drawPlayer(me, me.x, me.y, false, false, now / 1000, 0.35, 'me');   // down, but still here
+  if (snap) {
+    for (const m of snap.mons) {
+      const q = between(snap.mons, prev && prev.mons, m.id, now); if (q && seen(q.x, q.y)) items.push({ y: q.y, fn: () => drawMonster(q, q.x, q.y) });
+    }
+    for (const p of snap.players) {
+      if (p.id === meId) continue;
+      const q = between(snap.players, prev && prev.players, p.id, now); if (!q || q.dead) continue;
+      items.push({ y: q.y, fn: () => {
+        if (q.hk) drawCable(q.x, q.y, q.hk, 0.8);
+        if (q.swing) drawSwing(q.x, q.y, q.aim, 0.6);
+        drawPlayer(q, q.x, q.y, !!q.swing, !!q.moving, now / 1000, 0.92, 'other');
+      } });
+    }
   }
+  if (me) {
+    items.push({ y: me.y, fn: () => {
+      if (me.hk) drawCable(me.x, me.y, me.hk, 0.9);
+      if (swingLeft > 0 && !me.dead) drawSwing(me.x, me.y, aimNow(), 0.8);
+      if (!me.dead) drawPlayer(me, me.x, me.y, swingLeft > 0, moveVec().x || moveVec().y, now / 1000, 1, 'me');
+      else drawPlayer(me, me.x, me.y, false, false, now / 1000, 0.35, 'me');
+    } });
+  }
+  items.sort((a, b) => a.y - b.y);
+  for (const it of items) it.fn();
   ctx.restore();
-  // the hit ring that tells you a swing is ready
+
+  // the joystick on the phone, and the aim while hooking
+  if (joy.on) {
+    ctx.save(); ctx.globalAlpha = 0.5; ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(joy.ox, joy.oy, 60, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 0.75; ctx.fillStyle = '#f2862b'; ctx.beginPath(); ctx.arc(joy.ox + clamp(joy.px - joy.ox, -60, 60), joy.oy + clamp(joy.py - joy.oy, -60, 60), 26, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
   if (me && !me.dead) {
     ctx.save(); ctx.strokeStyle = cdLeft > 0 ? 'rgba(255,255,255,.12)' : 'rgba(242,134,43,.6)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(W / 2, H / 2 + 6, 30, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    ctx.beginPath(); ctx.arc(W / 2, H / 2 + 6, 30, 0, TAU); ctx.stroke(); ctx.restore();
   }
   // the screen reddens when a monster hits you, and says so when you are down
   if (hurtT > 0) { ctx.save(); ctx.globalAlpha = Math.min(0.45, hurtT); ctx.fillStyle = '#8a0000'; ctx.fillRect(0, 0, W, H); ctx.restore(); }
@@ -202,7 +342,9 @@ function draw(now) {
   const st = document.getElementById('status');
   if (errorText) { st.style.display = 'block'; st.textContent = errorText; }
   else if (!online && !snap) { st.style.display = 'block'; st.textContent = 'กำลังเชื่อมต่อ...'; }
+  else if (!world) { st.style.display = 'block'; st.textContent = 'กำลังโหลดทุ่งหญ้า...'; }
   else st.style.display = 'none';
+  bSwing.style.opacity = cdLeft > 0 ? 0.5 : 1; bHook.style.opacity = hookCdLeft > 0 ? 0.5 : 1;
 }
 function hud() {
   if (me) {
@@ -219,18 +361,20 @@ function hud() {
 }
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
-// the loop: the screen runs at its own speed; my own movement is carried out here, the server corrects it
+// the loop: the screen runs at its own speed; my own walking is carried out here and corrected by the server
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (me && !me.dead) {
+  if (me && !me.dead && !me.hooked && world) {
     const mv = moveVec();
-    me.x = clamp(me.x + mv.x * SHARED.speed * dt, 20, SHARED.world.w - 20);
-    me.y = clamp(me.y + mv.y * SHARED.speed * dt, 20, SHARED.world.h - 20);
+    me.x = clamp(me.x + mv.x * RULE.speed * dt, 20, world.w - 20);
+    me.y = clamp(me.y + mv.y * RULE.speed * dt, 20, world.h - 20);
+    pushOut(me, RULE.r);
     if (mv.x) face = mv.x > 0 ? 1 : -1;
     me.face = face;
   }
-  cdLeft = Math.max(0, cdLeft - dt); swingLeft = Math.max(0, swingLeft - dt); hurtT = Math.max(0, hurtT - dt);
+  cdLeft = Math.max(0, cdLeft - dt); swingLeft = Math.max(0, swingLeft - dt); hookCdLeft = Math.max(0, hookCdLeft - dt);
+  hurtT = Math.max(0, hurtT - dt);
   if (me && lastHp !== null && me.hp < lastHp) hurtT = 0.35;
   if (me) lastHp = me.hp;
   draw(now); hud();
