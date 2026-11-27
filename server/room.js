@@ -161,7 +161,7 @@ class Room {
       t: +this.t.toFixed(2),
       players: Object.entries(this.players).map(([tok, p]) => ({
         id: this.idOf(tok), name: String(p.name).slice(0, 20), x: round(p.x), y: round(p.y),
-        hp: round(p.hp), score: p.score, kills: p.kills, dead: p.dead, face: p.face,
+        hp: round(p.hp), score: p.score, kills: p.kills, dead: p.dead, rt: p.dead ? Math.ceil(p.respawnT) : 0, face: p.face,
         swing: p.swingT > 0 ? 1 : 0, aim: Math.round(p.aim * 100) / 100, moving: (p.mx || p.my) && !p.dead ? 1 : 0,
       })),
       mons: this.mons.map(m => ({ id: m.id, x: round(m.x), y: round(m.y), hp: m.hp, f: m.flashT > 0 ? 1 : 0, k: m.kind })),

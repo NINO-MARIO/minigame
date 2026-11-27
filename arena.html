@@ -103,7 +103,7 @@ async function sync() {
     if (mine) {
       if (!me) me = { x: mine.x, y: mine.y };
       else if (Math.hypot(mine.x - me.x, mine.y - me.y) > 90) { me.x = mine.x; me.y = mine.y; }   // far off (respawn or a lost moment): take the server's place
-      Object.assign(me, { hp: mine.hp, score: mine.score, kills: mine.kills, dead: mine.dead });
+      Object.assign(me, { hp: mine.hp, score: mine.score, kills: mine.kills, dead: mine.dead, rt: mine.rt });
     }
   } catch (e) { online = false; errorText = 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กำลังลองใหม่...'; }
 }
@@ -183,6 +183,8 @@ function draw(now) {
   if (me && !me.dead) {
     if (swingLeft > 0) drawSwing(me.x, me.y, aimNow(), 0.8);
     drawPlayer(me, me.x, me.y, swingLeft > 0, moveVec().x || moveVec().y, now / 1000, 1, 'me');
+  } else if (me) {
+    drawPlayer(me, me.x, me.y, false, false, now / 1000, 0.35, 'me');   // down, but still here
   }
   ctx.restore();
   // the hit ring that tells you a swing is ready
@@ -195,7 +197,7 @@ function draw(now) {
   if (me && me.dead) {
     ctx.save(); ctx.fillStyle = 'rgba(40,0,0,.45)'; ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = '#ffd9a8'; ctx.font = '600 22px system-ui,sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('ล้มลงแล้ว — กำลังเกิดใหม่', W / 2, H / 2 - 70); ctx.restore();
+    ctx.fillText('ล้มลงแล้ว — เกิดใหม่ใน ' + (me.rt || 0) + ' วินาที', W / 2, H / 2 - 70); ctx.restore();
   }
   const st = document.getElementById('status');
   if (errorText) { st.style.display = 'block'; st.textContent = errorText; }
