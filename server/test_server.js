@@ -26,6 +26,8 @@ server.listen(0, async () => {
   await Promise.all(joins.map((j, i) => post(base, '/api/presence', { arena, token: j.body.token, x: i * 10, y: i * 5, hp: 100, wave: 1, kills: 0, score: 0 })));
   const pres = await get(base, '/api/presence?arena=' + arena);
   ok(pres.count === N, `presence shows all ${N} players in the arena (${pres.count})`);
+  // the presence list shows a public id per player, never the secret token
+  ok(pres.players.every(p => typeof p.id === 'string' && p.id.length === 12) && new Set(pres.players.map(p => p.id)).size === N && !JSON.stringify(pres).includes(joins[0].body.token), 'every player has its own public id and no token is shown');
   // 3) every player plays a run with the arena seed and submits; the server replays it and accepts it
   let rnd = 99; const R = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647;
   const runs = joins.map(j => playRun(GAME, seed, 1800, R));

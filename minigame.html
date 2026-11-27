@@ -2597,6 +2597,34 @@ function drawPlayer(time) {
   drawMika(frame, p.x, p.y, ang, p.visF, MIKA_SCALE, 1, 'source-over', walkBob, walkSquash);
   drawSpinVfx();
 }
+// the other players in the arena: positions come from /api/presence (about 3 times a second).
+// They are drawn with the same sprite as yours, smoothed between updates, with their name above.
+let PEERS = [];                       // latest list from the server: {id, name, x, y, ...}
+const PEER_VIEW = new Map();          // id -> smoothed draw state
+function drawPeers(time) {
+  if (!mkReady || !PEERS.length || !RUN.me) return;
+  for (const q of PEERS) {
+    if (q.id === RUN.me) continue;    // that is you, drawn already
+    let v = PEER_VIEW.get(q.id);
+    if (!v) {
+      v = { x: q.x, y: q.y, tx: q.x, ty: q.y, vis: 1, moveT: -9, ph: Math.random() * 10 };
+      PEER_VIEW.set(q.id, v);
+    }
+    if (q.x !== v.tx || q.y !== v.ty) {                  // a new position arrived
+      if (q.x - v.tx > 0.5) v.vis = 1; else if (q.x - v.tx < -0.5) v.vis = -1;   // face the way they moved
+      v.tx = q.x; v.ty = q.y; v.moveT = time;
+    }
+    v.x += (v.tx - v.x) * 0.25; v.y += (v.ty - v.y) * 0.25;
+    const frame = (time - v.moveT < 0.35) ? animPick(ANIM.walk, 8, time) : animPick(ANIM.idle, 2, time + v.ph);
+    drawMika(frame, v.x, v.y, 0, v.vis, MIKA_SCALE, 0.92);
+    const name = String(q.name || '').slice(0, 16);
+    ctx.save();
+    ctx.font = '600 11px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.fillStyle = '#cfe9ff';
+    ctx.strokeText(name, v.x, v.y - 36); ctx.fillText(name, v.x, v.y - 36);
+    ctx.restore();
+  }
+}
 function drawSpinVfx() {
   const p = G.p;
   if (p.mode !== 'spin') return;
@@ -2707,6 +2735,7 @@ function render(time) {
   drawHookLine();
   if (G.ui.scan) drawScan(time);
   drawPlayer(time);
+  drawPeers(time);
   drawMinis(time);
   drawKillFx();
   drawParryFx();
@@ -2757,11 +2786,15 @@ function presenceTick() {
   if (!RUN.api || !window.__ZG) return;
   const G = window.__ZG.state;
   if (G.mode === 'play') fetch(RUN.api + '/api/presence', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ arena: RUN.arena, token: RUN.token, x: G.p.x, y: G.p.y, hp: G.p.hp, wave: G.wave, kills: G.kills, score: G.score }) }).catch(() => {});
+    body: JSON.stringify({ arena: RUN.arena, token: RUN.token, x: G.p.x, y: G.p.y, hp: G.p.hp, wave: G.wave, kills: G.kills, score: G.score }) })
+    .then(r => r.json()).then(j => { if (j && j.id) RUN.me = j.id; }).catch(() => {});
   fetch(RUN.api + '/api/presence?arena=' + encodeURIComponent(RUN.arena)).then(r => r.json()).then(j => {
     let el = document.getElementById('arenaLine');
     if (!el) { el = document.createElement('div'); el.id = 'arenaLine'; el.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:8px;z-index:5;font:600 12px system-ui,sans-serif;color:#cfe9ff;text-shadow:0 1px 2px #000;pointer-events:none;white-space:nowrap'; document.body.appendChild(el); }
     el.textContent = 'สนาม ' + RUN.arena + ' · ผู้เล่นตอนนี้ ' + j.count + ' คน';
+    PEERS = Array.isArray(j.players) ? j.players : [];
+    const live = new Set(PEERS.map(p => p.id));
+    for (const id of PEER_VIEW.keys()) if (!live.has(id)) PEER_VIEW.delete(id);   // left the arena
   }).catch(() => {});
 }
 function startGame() {

@@ -33,6 +33,8 @@ const MAX_STEPS = 8 * 60 * 60;        // a run cannot be longer than 8 minutes o
 const SUBMIT_GAP = 3000;              // ms between submissions from one player
 
 const state = { arenas: {}, tokens: {}, board: {}, lastSubmit: {}, jobs: {} };
+// a public id for a player in the arena: a hash of the secret token, so the token itself never leaves the server
+const peerId = (token) => crypto.createHash('sha256').update(String(token)).digest('hex').slice(0, 12);
 const queue = []; let busy = false;
 function kick() {
   if (busy) return; busy = true;
@@ -141,13 +143,13 @@ const server = http.createServer(async (req, res) => {
       const A = state.arenas[b.arena];
       A.players[b.token] = Object.assign(A.players[b.token] || {}, { name: tok.name, seen: Date.now(),
         x: +b.x || 0, y: +b.y || 0, hp: +b.hp || 0, wave: +b.wave || 0, kills: +b.kills || 0, score: +b.score || 0 });
-      return send(res, 200, { ok: true });
+      return send(res, 200, { ok: true, id: peerId(b.token) });
     }
     if (req.method === 'GET' && url.pathname === '/api/presence') {
       const A = state.arenas[url.searchParams.get('arena')];
       if (!A) return send(res, 200, { players: [] });
-      const live = Object.values(A.players).filter(p => Date.now() - p.seen < 5000)
-        .map(p => ({ name: p.name, x: p.x, y: p.y, hp: p.hp, wave: p.wave }));
+      const live = Object.entries(A.players).filter(([, p]) => Date.now() - p.seen < 5000)
+        .map(([t, p]) => ({ id: peerId(t), name: p.name, x: p.x, y: p.y, hp: p.hp, wave: p.wave }));
       return send(res, 200, { players: live, count: live.length });
     }
     if (req.method === 'POST' && url.pathname === '/api/submit') {

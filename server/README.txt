@@ -45,4 +45,4 @@ API
     GET  /api/leaderboard?limit=50   the best verified score per player
     GET  /health                     status check (Render uses it)
 
-Tests (run from the server folder):  node test_server.js   node codec_test.js   node store_test.js
+Tests (run from the server folder):  node test_server.js   node codec_test.js   node store_test.js   node peers_test.js
