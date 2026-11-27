@@ -1,5 +1,6 @@
 // Zombie Warehouse arena server (no dependencies). Plain HTTP + JSON.
-//  POST /api/join        -> the current open arena (no matchmaking: you are in at once)
+//  POST /api/join        -> the current open arena, or the room you pick ({arena}) if it exists and is not full
+//  GET  /api/arenas      -> the rooms with players in them now, with seed and count
 //  POST /api/presence    -> a player's position/state in the arena (shared arena sync, ~3 times a second)
 //  GET  /api/presence?arena=...  -> who is in the arena now
 //  POST /api/submit      -> a finished run: the server REPLAYS it with the same seed and inputs and only accepts
@@ -89,11 +90,12 @@ function openArena() {
   let id = arenaIdNow(), k = 0;
   for (;;) {
     const a = arenaFor(k ? id + '-' + k : id);
-    const live = Object.values(a.players).filter(p => Date.now() - p.seen < 15000).length;
-    if (live < CAPACITY) return a;
+    if (liveCount(a) < CAPACITY) return a;
     k++;
   }
 }
+// how many players in a room have sent something in the last 15 seconds
+function liveCount(A) { return Object.values(A.players).filter(p => Date.now() - p.seen < 15000).length; }
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let s = ''; req.on('data', c => { s += c; if (s.length > 8e6) { reject(new Error('too big')); req.destroy(); } });
@@ -130,9 +132,21 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') return send(res, 204, {});
   const url = new URL(req.url, 'http://x');
   try {
+    if (req.method === 'GET' && url.pathname === '/api/arenas') {
+      // the rooms with players in them right now, the fullest first
+      const rooms = Object.values(state.arenas).map(A => ({ arena: A.id, seed: A.seed, players: liveCount(A), capacity: CAPACITY }))
+        .filter(r => r.players > 0).sort((a, b) => b.players - a.players).slice(0, 30);
+      return send(res, 200, { rooms });
+    }
     if (req.method === 'POST' && url.pathname === '/api/join') {
       const body = await readBody(req).catch(() => ({}));
-      const A = openArena();
+      let A;
+      if (body.arena) {
+        // a room picked from the list: it must exist and still have room
+        A = state.arenas[String(body.arena)];
+        if (!A) return send(res, 404, { ok: false, error: 'no such room' });
+        if (liveCount(A) >= CAPACITY) return send(res, 409, { ok: false, error: 'room full' });
+      } else A = openArena();
       const token = crypto.randomBytes(12).toString('hex');
       const name = String(body.name || 'ผู้รอดชีวิต').slice(0, 20);
       const pid = String(body.pid || token.slice(0, 12)).slice(0, 40);
