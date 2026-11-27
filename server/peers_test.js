@@ -5,7 +5,7 @@ const { loadGame } = require('./replay.js');
 const src = process.env.GAME || path.join(__dirname, '..', 'minigame.html');
 let html = fs.readFileSync(src, 'utf8');
 // expose the drawing hooks to the test (the page itself does not change)
-const hook = "window.__ZG.__t = { drawPeers, setPeers(p) { PEERS = p; }, ready() { mkReady = true; }, setMe(id) { RUN.me = id; }, view: PEER_VIEW };";
+const hook = "window.__ZG.__t = { drawPeers, setPeers(p) { PEERS = p; PEER_SEQ++; }, ready() { mkReady = true; }, setMe(id) { RUN.me = id; }, view: PEER_VIEW };";
 // the game script is the second <script> block (the first is the data); the hook goes at its end
 const blocks = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
 // the game code lives inside one function; the hook goes at its end, once window.__ZG exists
@@ -24,7 +24,14 @@ try {
   ok(t.view.has('p2') && !t.view.has('me1'), 'another player gets a draw state, you do not');
   t.setPeers([{ id: 'p2', name: 'เพื่อน', x: 140, y: 50 }]);
   t.drawPeers(1.1);
-  ok(t.view.get('p2').tx === 140 && t.view.get('p2').vis === 1, 'a new position is followed and they face the way they moved');
+  ok(t.view.get('p2').tx === 140 && t.view.get('p2').vx > 0, 'a new position is followed, with the speed it moved at');
+  t.setPeers([{ id: 'p2', name: 'เพื่อน', x: 140, y: 50, mode: 'hook', mv: 300, vis: -1, ang: 0.3, hook: [[200, 80, 0]], hf: [[120, 30, 0.5]] }]);
+  t.drawPeers(1.15);
+  t.setPeers([{ id: 'p2', name: 'เพื่อน', x: 140, y: 50, mode: 'spin', ang: 1.2, vis: 1 }]);
+  t.drawPeers(1.2);
+  t.setPeers([{ id: 'p2', name: 'เพื่อน', x: 140, y: 50, mode: 'windup' }, { id: 'p3', name: 'อีกคน', x: 10, y: 10, mode: 'finish', mv: 50 }]);
+  t.drawPeers(1.25);
+  ok(true, 'hook, swing, wind-up and finish all draw without errors');
   t.setPeers([]); t.drawPeers(1.2);
   ok(true, 'an empty list draws nothing and does not crash');
   t.setMe(null); t.setPeers([{ id: 'p2', name: 'x', x: 1, y: 1 }]); t.drawPeers(1.3);

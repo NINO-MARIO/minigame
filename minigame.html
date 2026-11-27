@@ -2599,7 +2599,8 @@ function drawPlayer(time) {
 }
 // the other players in the arena: positions come from /api/presence (about 3 times a second).
 // They are drawn with the same sprite as yours, smoothed between updates, with their name above.
-let PEERS = [];                       // latest list from the server: {id, name, x, y, ...}
+let PEERS = [];                       // latest list from the server: {id, name, x, y, mode, vis, ang, mv, hook, hf}
+let PEER_SEQ = 0;                     // counts the samples, so each new one is noticed once
 const PEER_VIEW = new Map();          // id -> smoothed draw state
 function drawPeers(time) {
   if (!mkReady || !PEERS.length || !RUN.me) return;
@@ -2607,21 +2608,54 @@ function drawPeers(time) {
     if (q.id === RUN.me) continue;    // that is you, drawn already
     let v = PEER_VIEW.get(q.id);
     if (!v) {
-      v = { x: q.x, y: q.y, tx: q.x, ty: q.y, vis: 1, moveT: -9, ph: Math.random() * 10 };
+      v = { x: q.x, y: q.y, tx: q.x, ty: q.y, vx: 0, vy: 0, recvT: time, lastT: time, seq: PEER_SEQ, vis: 1, moveT: -9, ph: Math.random() * 10 };
       PEER_VIEW.set(q.id, v);
     }
-    if (q.x !== v.tx || q.y !== v.ty) {                  // a new position arrived
-      if (q.x - v.tx > 0.5) v.vis = 1; else if (q.x - v.tx < -0.5) v.vis = -1;   // face the way they moved
-      v.tx = q.x; v.ty = q.y; v.moveT = time;
+    if (v.seq !== PEER_SEQ) {         // a new sample arrived: its speed comes from how far it moved since the last one
+      const span = Math.max(0.05, time - v.recvT);
+      v.vx = clamp((q.x - v.tx) / span, -1200, 1200); v.vy = clamp((q.y - v.ty) / span, -1200, 1200);
+      if (q.x !== v.tx || q.y !== v.ty) v.moveT = time;
+      v.tx = q.x; v.ty = q.y; v.recvT = time; v.seq = PEER_SEQ;
     }
-    v.x += (v.tx - v.x) * 0.25; v.y += (v.ty - v.y) * 0.25;
-    const frame = (time - v.moveT < 0.35) ? animPick(ANIM.walk, 8, time) : animPick(ANIM.idle, 2, time + v.ph);
-    drawMika(frame, v.x, v.y, 0, v.vis, MIKA_SCALE, 0.92);
+    // carry on from the last sample for a moment (the network is slower than the screen), then ease in
+    const ahead = Math.min(0.12, time - v.recvT);
+    const gx = v.tx + v.vx * ahead, gy = v.ty + v.vy * ahead;
+    if (Math.hypot(gx - v.x, gy - v.y) > 300) { v.x = gx; v.y = gy; }     // a jump (respawn): no slide across the map
+    const dt = Math.min(0.1, Math.max(0, time - v.lastT)); v.lastT = time;
+    const k = 1 - Math.exp(-dt * 16);
+    v.x += (gx - v.x) * k; v.y += (gy - v.y) * k;
+
+    const mode = q.mode || 'ground', fly = mode === 'fly' || mode === 'hook';
+    // the hook: the cable to each point they hold, and to a claw still in flight
+    if (q.hook) for (const h of q.hook) {
+      const dir = Math.atan2(h[1] - v.y, h[0] - v.x), pose = clawPose(h[0], h[1], dir);
+      ctx.save(); ctx.strokeStyle = 'rgba(245,250,255,.95)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(v.x, v.y - 4); ctx.lineTo(pose.px, pose.py); ctx.stroke(); ctx.restore();
+      drawClaw(HK.grip, h[0], h[1], dir, 1, 0.95);
+    }
+    if (q.hf) for (const f of q.hf) {
+      const pose = clawPose(f[0], f[1], f[2]);
+      ctx.save(); ctx.strokeStyle = 'rgba(245,250,255,.75)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(v.x, v.y - 4); ctx.lineTo(pose.px, pose.py); ctx.stroke(); ctx.restore();
+      drawClaw(HK.fly, f[0], f[1], f[2], 1, 0.85);
+    }
+    // the body: flying, swinging, winding up, finishing, walking or standing, as they are doing it
+    let frame, ang = 0;
+    if (fly) { frame = animPick(ANIM.fly, 14, time); ang = q.ang || 0; }
+    else if (mode === 'spin') { frame = animPick(ANIM.spin, 26, time); ang = q.ang || 0; }
+    else if (mode === 'windup') frame = ANIM.windup[0];
+    else if (mode === 'finish') frame = animPick(ANIM.finish, 10, time);
+    else if ((q.mv || 0) > 12) frame = animPick(ANIM.walk, 8, time);
+    else frame = animPick(ANIM.idle, 2, time + v.ph);
+    if (!fly) { ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.32)'; ctx.beginPath(); ctx.ellipse(v.x, v.y + 7, 13, 5, 0, 0, TAU); ctx.fill(); ctx.restore(); }
+    drawMika(frame, v.x, v.y, ang, q.vis === undefined ? 1 : q.vis, MIKA_SCALE, 0.92);
+
     const name = String(q.name || '').slice(0, 16);
     ctx.save();
     ctx.font = '600 11px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.fillStyle = '#cfe9ff';
-    ctx.strokeText(name, v.x, v.y - 36); ctx.fillText(name, v.x, v.y - 36);
+    const ty = v.y - (fly ? 44 : 36);
+    ctx.strokeText(name, v.x, ty); ctx.fillText(name, v.x, ty);
     ctx.restore();
   }
 }
@@ -2779,20 +2813,30 @@ const RUN = { seed: null, arena: null, submitUrl: null, token: null, api: null }
   RUN.api = qs.get('api').replace(/\/$/, ''); RUN.arena = qs.get('arena'); RUN.token = qs.get('token');
   RUN.seed = parseInt(qs.get('seed'), 10) >>> 0; RUN.submitUrl = RUN.api + '/api/submit';
   presenceTick();
-  setInterval(presenceTick, 350);
+  setInterval(presenceTick, 120);      // about 8 times a second: less delay than before
 })();
-// the shared arena: say where you are, and show how many are in it (positions are only shown as a count here)
+// what other players see of you: where you are, how you move, and the hook or claw you hold
+function peerBody(p, G) {
+  const fly = !!(p.attach || p.glide > 0);
+  const mode = p.attach ? 'hook' : fly ? 'fly' : (p.mode === 'spin' || p.mode === 'windup' || p.mode === 'finish') ? p.mode : 'ground';
+  const hook = p.attach ? (p.attach.list || [{ x: p.attach.x, y: p.attach.y }]).slice(0, 4).map(q => [Math.round(q.x), Math.round(q.y)]) : [];
+  const hf = (G.hookProjs || []).slice(0, 2).map(h => [Math.round(h.x), Math.round(h.y), Math.atan2(h.vy, h.vx)]);
+  return { x: p.x, y: p.y, mode, vis: p.visF, mv: Math.hypot(p.vx, p.vy), hook, hf,
+    ang: mode === 'spin' ? p.spin : (fly ? clamp(p.vy / 620, -0.7, 0.7) : 0) };
+}
+// the shared arena: where you are, and how many are in it; the other players are drawn from these samples
 function presenceTick() {
   if (!RUN.api || !window.__ZG) return;
   const G = window.__ZG.state;
   if (G.mode === 'play') fetch(RUN.api + '/api/presence', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ arena: RUN.arena, token: RUN.token, x: G.p.x, y: G.p.y, hp: G.p.hp, wave: G.wave, kills: G.kills, score: G.score }) })
+    body: JSON.stringify(Object.assign({ arena: RUN.arena, token: RUN.token, hp: G.p.hp, wave: G.wave, kills: G.kills, score: G.score }, peerBody(G.p, G))) })
     .then(r => r.json()).then(j => { if (j && j.id) RUN.me = j.id; }).catch(() => {});
   fetch(RUN.api + '/api/presence?arena=' + encodeURIComponent(RUN.arena)).then(r => r.json()).then(j => {
     let el = document.getElementById('arenaLine');
     if (!el) { el = document.createElement('div'); el.id = 'arenaLine'; el.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:8px;z-index:5;font:600 12px system-ui,sans-serif;color:#cfe9ff;text-shadow:0 1px 2px #000;pointer-events:none;white-space:nowrap'; document.body.appendChild(el); }
     el.textContent = 'สนาม ' + RUN.arena + ' · ผู้เล่นตอนนี้ ' + j.count + ' คน';
     PEERS = Array.isArray(j.players) ? j.players : [];
+    PEER_SEQ++;
     const live = new Set(PEERS.map(p => p.id));
     for (const id of PEER_VIEW.keys()) if (!live.has(id)) PEER_VIEW.delete(id);   // left the arena
   }).catch(() => {});

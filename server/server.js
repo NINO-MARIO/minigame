@@ -35,6 +35,10 @@ const SUBMIT_GAP = 3000;              // ms between submissions from one player
 const state = { arenas: {}, tokens: {}, board: {}, lastSubmit: {}, jobs: {} };
 // a public id for a player in the arena: a hash of the secret token, so the token itself never leaves the server
 const peerId = (token) => crypto.createHash('sha256').update(String(token)).digest('hex').slice(0, 12);
+// small clean-up of what a player reports about how they move (other players only draw it, nothing is scored from it)
+const numOr = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
+const pointsOf = (a, n) => (Array.isArray(a) ? a.slice(0, n).filter(q => Array.isArray(q) && q.length >= 2)
+  .map(q => [numOr(q[0]), numOr(q[1]), numOr(q[2])]) : []);
 const queue = []; let busy = false;
 function kick() {
   if (busy) return; busy = true;
@@ -142,14 +146,17 @@ const server = http.createServer(async (req, res) => {
       if (!tok || tok.arena !== b.arena) return send(res, 403, { ok: false });
       const A = state.arenas[b.arena];
       A.players[b.token] = Object.assign(A.players[b.token] || {}, { name: tok.name, seen: Date.now(),
-        x: +b.x || 0, y: +b.y || 0, hp: +b.hp || 0, wave: +b.wave || 0, kills: +b.kills || 0, score: +b.score || 0 });
+        x: +b.x || 0, y: +b.y || 0, hp: +b.hp || 0, wave: +b.wave || 0, kills: +b.kills || 0, score: +b.score || 0,
+        mode: String(b.mode || 'ground').slice(0, 8), vis: numOr(b.vis, 1), ang: numOr(b.ang), mv: numOr(b.mv),
+        hook: pointsOf(b.hook, 4), hf: pointsOf(b.hf, 2) });
       return send(res, 200, { ok: true, id: peerId(b.token) });
     }
     if (req.method === 'GET' && url.pathname === '/api/presence') {
       const A = state.arenas[url.searchParams.get('arena')];
       if (!A) return send(res, 200, { players: [] });
       const live = Object.entries(A.players).filter(([, p]) => Date.now() - p.seen < 5000)
-        .map(([t, p]) => ({ id: peerId(t), name: p.name, x: p.x, y: p.y, hp: p.hp, wave: p.wave }));
+        .map(([t, p]) => ({ id: peerId(t), name: p.name, x: p.x, y: p.y, hp: p.hp, wave: p.wave,
+          mode: p.mode, vis: p.vis, ang: p.ang, mv: p.mv, hook: p.hook || [], hf: p.hf || [] }));
       return send(res, 200, { players: live, count: live.length });
     }
     if (req.method === 'POST' && url.pathname === '/api/submit') {
