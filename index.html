@@ -202,8 +202,8 @@
   <section class="view" id="v-rooms">
     <div class="eyebrow">ONLINE ROOMS</div>
     <h2>PICK A ROOM<span style="color:var(--orange)">.</span></h2>
-    <p class="lead" style="margin-top:6px">เลือกสนามที่มีคนเล่นอยู่ แล้วเข้าร่วมได้ทันที ทุกคนในสนามเดียวกันจะเล่นด้วย seed เดียวกัน</p>
-    <div style="display:flex;gap:10px;align-items:center;margin:10px 0 16px"><button class="btn" id="roomsReload">รีเฟรช</button><span id="roomsMsg" style="color:var(--mut);font-size:13px"></span></div>
+    <p class="lead" style="margin-top:6px">เลือกสนามที่มีคนเล่นอยู่ แล้วเข้าร่วมได้ทันที ในสนามเดียวกัน ทุกคนเห็นมอนชุดเดียวกันและแย่งกันฟันได้ เซิร์ฟเวอร์เป็นผู้ตัดสินว่าใครฟันถึงก่อน</p>
+    <div style="display:flex;gap:10px;align-items:center;margin:10px 0 16px"><button class="btn" id="roomsReload">รีเฟรช</button><button class="btn" id="roomsShared" style="border-color:var(--orange);color:var(--orange)">เข้าโหมดแย่งมอน (สนามเปิดอยู่)</button><span id="roomsMsg" style="color:var(--mut);font-size:13px"></span></div>
     <div id="roomsList" class="board"></div>
   </section>
 
@@ -459,10 +459,11 @@ function pid() { let p = localStorage.getItem('zw_pid'); if (!p) { p = Math.rand
 // a free host sleeps when nobody visits; the first request can take about 30 seconds to wake it
 function wakeServer(){ return fetch(API_BASE + '/health', { cache: 'no-store' }).then(r => r.ok).catch(() => false); }
 wakeServer();
-async function enterArena(room){
-  // room: an id picked from the room list; without it, the open arena (press start)
-  const btn = room ? null : document.querySelector('.cta'); const label = btn ? btn.querySelector('span') : null;
-  const roomMsg = room ? $('roomsMsg') : null;
+async function enterArena(room, page){
+  // room: an id picked from the room list; without it, the open arena. page: the game to open (default: solo-style minigame)
+  page = page || 'minigame.html';
+  const btn = (!room && page === 'minigame.html') ? document.querySelector('.cta') : null; const label = btn ? btn.querySelector('span') : null;
+  const roomMsg = (room || page === 'arena.html') ? $('roomsMsg') : null;
   if (btn) btn.disabled = true;
   if (label) label.textContent = 'กำลังเปิดเซิร์ฟเวอร์... (ครั้งแรกอาจใช้ราว 30 วินาที)';
   if (roomMsg) roomMsg.textContent = 'กำลังเข้าสนาม...';
@@ -476,7 +477,7 @@ async function enterArena(room){
       if (btn) btn.disabled = false;
       return;
     }
-    location.href = 'minigame.html?api=' + encodeURIComponent(API_BASE) + '&arena=' + encodeURIComponent(j.arena) + '&seed=' + j.seed + '&token=' + encodeURIComponent(j.token);
+    location.href = page + '?api=' + encodeURIComponent(API_BASE) + '&arena=' + encodeURIComponent(j.arena) + '&seed=' + j.seed + '&token=' + encodeURIComponent(j.token);
   } catch (e) {
     if (roomMsg) { roomMsg.textContent = 'เข้าสนามไม่ได้ ลองใหม่อีกครั้ง'; return; }
     if (label) label.textContent = 'เซิร์ฟเวอร์ยังไม่ตอบ เล่นฝึกเดี่ยวแทน';
@@ -494,13 +495,14 @@ async function paintRooms(){
       const full = x.players >= x.capacity;
       return `<div class="brow"><div class="rk">${x.players}</div><div><div class="nm">สนาม ${escapeHtml(x.arena)}</div><div class="sub">seed ${x.seed} · ${x.players}/${x.capacity} คน</div></div><button class="btn" data-room="${escapeHtml(x.arena)}" ${full ? 'disabled' : ''}>${full ? 'เต็ม' : 'เข้าร่วม'}</button></div>`;
     }).join('');
-    $('roomsList').querySelectorAll('[data-room]').forEach(b => b.addEventListener('click', () => enterArena(b.dataset.room)));
+    $('roomsList').querySelectorAll('[data-room]').forEach(b => b.addEventListener('click', () => enterArena(b.dataset.room, 'arena.html')));
   } catch (e) {
     msg.textContent = 'เซิร์ฟเวอร์กำลังตื่น ลองใหม่ในราว 30 วินาที';
     $('roomsList').innerHTML = '';
   }
 }
 $('roomsReload').addEventListener('click', paintRooms);
+$('roomsShared').addEventListener('click', () => enterArena(null, 'arena.html'));
 // the leaderboard
 let boardRetry = null;
 async function paintBoard(){

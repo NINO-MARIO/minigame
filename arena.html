@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zombie Warehouse · สนามร่วม</title>
+<style>
+  :root{--bg:#0d0b0a;--txt:#ece7d8;--mut:#8f9585;--orange:#f2862b;--panel:rgba(20,22,18,.82);--line:#2c3228}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+  .hud{position:fixed;pointer-events:none;font:600 13px system-ui,sans-serif;text-shadow:0 1px 2px #000}
+  #me{left:12px;top:12px;background:var(--panel);border:1px solid var(--line);padding:10px 12px;min-width:170px}
+  #me b{color:var(--orange);letter-spacing:1px;font-size:12px}
+  .bar{height:8px;background:#2a1a14;margin:6px 0;border:1px solid #000}
+  .bar i{display:block;height:100%;background:#c8553d;width:100%}
+  #board{right:12px;top:12px;background:var(--panel);border:1px solid var(--line);padding:10px 12px;min-width:200px;max-height:55vh;overflow:hidden}
+  #board div{display:flex;justify-content:space-between;gap:12px;padding:2px 0}
+  #help{left:50%;transform:translateX(-50%);bottom:10px;color:var(--mut);font-size:12px;white-space:nowrap}
+  #status{left:50%;transform:translateX(-50%);top:46%;color:#f4b28a;font-size:15px;display:none}
+  .btn{pointer-events:auto;position:fixed;left:12px;bottom:12px;background:none;border:1px solid #6b7262;color:var(--txt);padding:8px 14px;font:inherit;cursor:pointer}
+  #leave{left:auto;right:12px;bottom:12px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="me" class="hud"><b>สนามร่วม</b><div id="roomName" style="color:var(--mut);font-size:12px"></div><div>HP <span id="hpTxt">100</span></div><div class="bar"><i id="hpBar"></i></div><div>คะแนน <span id="scTxt">0</span> · ซอมบี้ที่ฆ่า <span id="kTxt">0</span></div></div>
+<div id="board" class="hud"><b style="color:var(--orange);letter-spacing:1px;font-size:12px">ในสนามนี้</b><div id="boardList"></div></div>
+<div id="help" class="hud">เดิน: WASD / ลูกศร (มือถือ: ลากซ้าย) · ฟัน: คลิก / Space / แตะขวา</div>
+<div id="status" class="hud">กำลังเชื่อมต่อ...</div>
+<a class="btn" href="index.html">กลับหน้าหลัก</a>
+<script>
+// ---- the same sprite data as the single-player game (copied from minigame.html)
+const MIKA = {"frames":{"f01":{"x":250,"y":374,"w":116,"h":132,"kind":"char","ax":75.58,"ay":57.0,"side":-1},"f02":{"x":125,"y":374,"w":123,"h":134,"kind":"char","ax":76.25,"ay":57.0,"side":-1},"f03":{"x":0,"y":512,"w":87,"h":130,"kind":"char","ax":46.0,"ay":57.0,"side":-1},"f04":{"x":116,"y":644,"w":112,"h":126,"kind":"char","ax":49.2,"ay":57.0,"side":1},"f05":{"x":89,"y":512,"w":116,"h":129,"kind":"char","ax":48.72,"ay":57.0,"side":1},"f06":{"x":368,"y":374,"w":118,"h":132,"kind":"char","ax":48.48,"ay":57.0,"side":1},"f07":{"x":207,"y":512,"w":115,"h":129,"kind":"char","ax":48.55,"ay":57.0,"side":1},"f08":{"x":324,"y":512,"w":111,"h":127,"kind":"char","ax":47.52,"ay":57.0,"side":1},"f09":{"x":0,"y":374,"w":123,"h":136,"kind":"char","ax":77.21,"ay":57.0,"side":-1},"f10":{"x":0,"y":773,"w":98,"h":121,"kind":"char","ax":57.33,"ay":57.0,"side":-1},"f11":{"x":100,"y":773,"w":83,"h":119,"kind":"char","ax":43.4,"ay":57.0,"side":-1},"f12":{"x":221,"y":0,"w":175,"h":137,"kind":"char","ax":41.95,"ay":57.0,"side":1},"f13":{"x":0,"y":0,"w":219,"h":372,"kind":"vfx","ax":109.5,"ay":186.0,"side":1},"f14":{"x":185,"y":773,"w":140,"h":119,"kind":"char","ax":32.73,"ay":57.0,"side":1},"f15":{"x":325,"y":644,"w":108,"h":123,"kind":"char","ax":49.27,"ay":57.0,"side":1},"f16":{"x":327,"y":773,"w":111,"h":113,"kind":"char","ax":49.03,"ay":57.0,"side":1},"f17":{"x":230,"y":644,"w":93,"h":126,"kind":"char","ax":52.38,"ay":57.0,"side":-1},"f18":{"x":81,"y":896,"w":79,"h":82,"kind":"char","ax":37.91,"ay":57.0,"side":1},"f19":{"x":0,"y":896,"w":79,"h":109,"kind":"char","ax":37.7,"ay":57.0,"side":1},"f20":{"x":0,"y":644,"w":114,"h":127,"kind":"char","ax":46.5,"ay":57.0,"side":1}}};
+const SPR = {"Elite1_body1": {"x": 205, "y": 0, "w": 64, "h": 100}, "jiangshi1_zombie_body1": {"x": 53, "y": 296, "w": 27, "h": 36}, "Elite2_body": {"x": 121, "y": 0, "w": 82, "h": 113}};
+const SHARED = { speed: 190, cd: 0.45, range: 80, arc: Math.PI * 0.6, swingS: 0.25, world: { w: 1600, h: 1000 } };
+
+// ---- the room: where I am, the shared monsters and the other players come from the server
+const Q = new URLSearchParams(location.search);
+const API = (Q.get('api') || '').replace(/\/$/, ''), ARENA = Q.get('arena'), TOKEN = Q.get('token');
+let me = null, meId = null, snap = null, prev = null, snapT = 0, online = false, errorText = null;
+let swingSeq = 0, cdLeft = 0, swingLeft = 0, face = 1, aim = 0, aimFromMouse = 0;
+const keys = new Set(); let joy = { x: 0, y: 0, on: false, ox: 0, oy: 0 };
+const cvs = document.getElementById('c'), ctx = cvs.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+const MKI = new Image(); let mkReady = false; MKI.onload = () => { mkReady = true; }; MKI.src = 'assets/mika_sheet.webp';
+const ZI = new Image(); let zReady = false; ZI.onload = () => { zReady = true; }; ZI.src = 'assets/zombie_sheet.webp';
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+function resize() { DPR = window.devicePixelRatio || 1; W = innerWidth; H = innerHeight; cvs.width = W * DPR; cvs.height = H * DPR; }
+addEventListener('resize', resize); resize();
+
+// ---- moving: the keyboard, or the joystick on a phone
+function moveVec() {
+  let x = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+  let y = (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0);
+  if (joy.on) { x = joy.x; y = joy.y; }
+  const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
+  return { x, y };
+}
+addEventListener('keydown', (e) => {
+  keys.add(e.code);
+  if (e.code === 'Space' && !e.repeat) swing();
+  if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
+});
+addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+
+// ---- swinging: pressed locally at once (the feel), the server decides who it hits
+function swing() {
+  if (!me || me.dead || cdLeft > 0) return;
+  cdLeft = SHARED.cd; swingLeft = SHARED.swingS; swingSeq++;
+}
+cvs.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'touch') {
+    if (e.clientX < W / 2) { joy = { x: 0, y: 0, on: true, ox: e.clientX, oy: e.clientY }; return; }
+    aim = Math.atan2(e.clientY - H / 2, e.clientX - W / 2); aimFromMouse = performance.now(); swing();
+    return;
+  }
+  aim = Math.atan2(e.clientY - H / 2, e.clientX - W / 2); aimFromMouse = performance.now(); swing();
+});
+cvs.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'touch') {
+    if (joy.on) { const dx = (e.clientX - joy.ox) / 60, dy = (e.clientY - joy.oy) / 60, l = Math.hypot(dx, dy) || 1; joy.x = clamp(dx / Math.max(1, l), -1, 1); joy.y = clamp(dy / Math.max(1, l), -1, 1); }
+    return;
+  }
+  aim = Math.atan2(e.clientY - H / 2, e.clientX - W / 2); aimFromMouse = performance.now();
+});
+const endJoy = () => { joy = { x: 0, y: 0, on: false, ox: 0, oy: 0 }; };
+cvs.addEventListener('pointerup', endJoy); cvs.addEventListener('pointercancel', endJoy);
+
+// ---- talking to the room: about 10 times a second
+async function sync() {
+  if (!API || !ARENA || !TOKEN) { errorText = 'ลิงก์ไม่ครบ กลับไปเข้าสนามจากหน้าแรก'; return; }
+  const mv = moveVec();
+  try {
+    const r = await fetch(API + '/api/room/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ arena: ARENA, token: TOKEN, mx: mv.x, my: mv.y, aim: aimNow(), swing: swingSeq }) });
+    if (r.status === 403) { errorText = 'เข้าสนามนี้ไม่ได้แล้ว กลับไปเข้าใหม่จากหน้าแรก'; online = false; return; }
+    const j = await r.json();
+    if (!Array.isArray(j.players)) return;
+    prev = snap; snap = j; snapT = performance.now(); meId = j.you; online = true; errorText = null;
+    const mine = j.players.find(p => p.id === meId);
+    if (mine) {
+      if (!me) me = { x: mine.x, y: mine.y };
+      else if (Math.hypot(mine.x - me.x, mine.y - me.y) > 90) { me.x = mine.x; me.y = mine.y; }   // far off (respawn or a lost moment): take the server's place
+      Object.assign(me, { hp: mine.hp, score: mine.score, kills: mine.kills, dead: mine.dead });
+    }
+  } catch (e) { online = false; errorText = 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กำลังลองใหม่...'; }
+}
+function aimNow() {
+  if (performance.now() - aimFromMouse < 3000) return aim;
+  const mv = moveVec(); return (mv.x || mv.y) ? Math.atan2(mv.y, mv.x) : aim;
+}
+setInterval(sync, 100); sync();
+
+// ---- what to draw: the server's picture, smoothed between two samples
+function between(list, prevList, id, now) {
+  const cur = list.find(e => e.id === id); if (!cur) return null;
+  const old = prevList ? prevList.find(e => e.id === id) : null;
+  const t = clamp((now - snapT) / 110, 0, 1);
+  return old ? { ...cur, x: lerp(old.x, cur.x, t), y: lerp(old.y, cur.y, t) } : cur;
+}
+function drawMika(id, x, y, ang, f, s, alpha) {
+  const d = MIKA.frames[id]; if (!d || !mkReady) return;
+  const side = d.side === undefined ? 1 : d.side;
+  ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, y); ctx.scale(side * (f || 1) || 1, 1); ctx.rotate(ang || 0); ctx.scale(s, s);
+  ctx.drawImage(MKI, d.x, d.y, d.w, d.h, -d.ax, -d.ay, d.w, d.h); ctx.restore();
+}
+const IDLE = ['f20','f01'], WALK = ['f04','f05','f07','f08'], SPIN = ['f03','f09','f01','f02','f10','f11','f17'];
+const pick = (list, fps, t) => list[Math.floor(t * fps) % list.length];
+function frameFor(moving, swinging, t) {
+  if (swinging) return pick(SPIN, 26, t);
+  if (moving) return pick(WALK, 8, t);
+  return pick(IDLE, 2, t);
+}
+const KINDS = ['Elite1_body1', 'jiangshi1_zombie_body1', 'Elite2_body'];
+function drawMonster(m, sx, sy, now) {
+  const s = SPR[KINDS[m.k % KINDS.length]] || SPR['Elite1_body1']; if (!s || !zReady) return;
+  const k = 0.7;
+  ctx.save();
+  if (m.f) ctx.filter = 'brightness(2.2)';
+  ctx.drawImage(ZI, s.x, s.y, s.w, s.h, sx - s.w * k / 2, sy - s.h * k * 0.8, s.w * k, s.h * k);
+  ctx.restore();
+}
+function drawPlayer(p, sx, sy, swinging, moving, t, alpha, label) {
+  const f = frameFor(moving, swinging, t);
+  ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.32)'; ctx.beginPath(); ctx.ellipse(sx, sy + 7, 13, 5, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  drawMika(f, sx, sy, 0, p.face || 1, 0.42, alpha);
+  ctx.save(); ctx.font = '600 11px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.fillStyle = label === 'me' ? '#ffd9a8' : '#cfe9ff';
+  const txt = label === 'me' ? 'คุณ' : (p.name || '');
+  ctx.strokeText(txt, sx, sy - 40); ctx.fillText(txt, sx, sy - 40); ctx.restore();
+}
+function drawSwing(x, y, aimA, alpha) {
+  ctx.save(); ctx.globalAlpha = alpha; ctx.strokeStyle = 'rgba(255,240,210,.85)'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(x, y, SHARED.range, aimA - SHARED.arc / 2, aimA + SHARED.arc / 2); ctx.stroke(); ctx.restore();
+}
+
+function draw(now) {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#0d0b0a'; ctx.fillRect(0, 0, W, H);
+  const cx = me ? me.x : SHARED.world.w / 2, cy = me ? me.y : SHARED.world.h / 2;
+  const ox = W / 2 - cx, oy = H / 2 - cy;
+  ctx.save(); ctx.translate(ox, oy);
+  // the floor and the walls
+  ctx.fillStyle = '#16140f'; ctx.fillRect(0, 0, SHARED.world.w, SHARED.world.h);
+  ctx.strokeStyle = 'rgba(255,255,255,.04)'; ctx.lineWidth = 1; ctx.beginPath();
+  for (let x = 0; x <= SHARED.world.w; x += 80) { ctx.moveTo(x, 0); ctx.lineTo(x, SHARED.world.h); }
+  for (let y = 0; y <= SHARED.world.h; y += 80) { ctx.moveTo(0, y); ctx.lineTo(SHARED.world.w, y); }
+  ctx.stroke();
+  ctx.strokeStyle = '#4a4232'; ctx.lineWidth = 6; ctx.strokeRect(0, 0, SHARED.world.w, SHARED.world.h);
+  if (snap) {
+    // monsters, the other players, then me
+    for (const m of snap.mons) { const q = between(snap.mons, prev && prev.mons, m.id, now); if (q) drawMonster(q, q.x, q.y, now); }
+    for (const p of snap.players) {
+      if (p.id === meId) continue;
+      const q = between(snap.players, prev && prev.players, p.id, now); if (!q) continue;
+      if (q.dead) continue;
+      if (q.swing) drawSwing(q.x, q.y, q.aim, 0.6);
+      drawPlayer(q, q.x, q.y, !!q.swing, !!q.moving, now / 1000, 0.92, 'other');
+    }
+  }
+  if (me && !me.dead) {
+    if (swingLeft > 0) drawSwing(me.x, me.y, aimNow(), 0.8);
+    drawPlayer(me, me.x, me.y, swingLeft > 0, moveVec().x || moveVec().y, now / 1000, 1, 'me');
+  }
+  ctx.restore();
+  // the hit ring that tells you a swing is ready
+  if (me && !me.dead) {
+    ctx.save(); ctx.strokeStyle = cdLeft > 0 ? 'rgba(255,255,255,.12)' : 'rgba(242,134,43,.6)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(W / 2, H / 2 + 6, 30, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+  }
+  const st = document.getElementById('status');
+  if (errorText) { st.style.display = 'block'; st.textContent = errorText; }
+  else if (!online && !snap) { st.style.display = 'block'; st.textContent = 'กำลังเชื่อมต่อ...'; }
+  else st.style.display = 'none';
+}
+function hud() {
+  if (me) {
+    document.getElementById('hpTxt').textContent = Math.round(me.hp ?? 100);
+    document.getElementById('hpBar').style.width = Math.max(0, (me.hp ?? 100)) + '%';
+    document.getElementById('scTxt').textContent = me.score ?? 0;
+    document.getElementById('kTxt').textContent = me.kills ?? 0;
+  }
+  if (snap) {
+    document.getElementById('roomName').textContent = 'สนาม ' + ARENA + ' · ' + snap.players.length + ' คน · มอน ' + snap.mons.length;
+    const top = snap.players.slice().sort((a, b) => b.score - a.score).slice(0, 10);
+    document.getElementById('boardList').innerHTML = top.map(p => `<div><span>${p.id === meId ? '▶ ' : ''}${esc(p.name)}${p.dead ? ' (ตาย)' : ''}</span><span>${p.score}</span></div>`).join('');
+  }
+}
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+// the loop: the screen runs at its own speed; my own movement is carried out here, the server corrects it
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (me && !me.dead) {
+    const mv = moveVec();
+    me.x = clamp(me.x + mv.x * SHARED.speed * dt, 20, SHARED.world.w - 20);
+    me.y = clamp(me.y + mv.y * SHARED.speed * dt, 20, SHARED.world.h - 20);
+    if (mv.x) face = mv.x > 0 ? 1 : -1;
+    me.face = face;
+  }
+  cdLeft = Math.max(0, cdLeft - dt); swingLeft = Math.max(0, swingLeft - dt);
+  draw(now); hud();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

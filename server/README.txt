@@ -39,6 +39,8 @@ API
 ================================================================
     POST /api/join                   join the open arena now, or pick a room with {"arena": id} (404 unknown, 409 full); returns arena, seed, token
     GET  /api/arenas                 the rooms with players in them now (id, seed, players, capacity)
+    POST /api/room/sync              the shared arena (monsters and players): send your moves and swings, get the room back
+                                     (the server decides every hit; the first swing to reach it wins)
     POST /api/presence               share your position in the arena
     GET  /api/presence?arena=ID      who is in the arena
     POST /api/submit                 send a finished run; the server replays it and returns 202 + id
@@ -46,4 +48,4 @@ API
     GET  /api/leaderboard?limit=50   the best verified score per player
     GET  /health                     status check (Render uses it)
 
-Tests (run from the server folder):  node test_server.js   node codec_test.js   node store_test.js   node peers_test.js   node rooms_test.js
+Tests (run from the server folder):  node test_server.js   node codec_test.js   node store_test.js   node peers_test.js   node rooms_test.js   node room_test.js   node room_http_test.js

@@ -1,6 +1,7 @@
 // Zombie Warehouse arena server (no dependencies). Plain HTTP + JSON.
 //  POST /api/join        -> the current open arena, or the room you pick ({arena}) if it exists and is not full
 //  GET  /api/arenas      -> the rooms with players in them now, with seed and count
+//  POST /api/room/sync   -> the shared arena: send your moves and swings, get the monsters and players back
 //  POST /api/presence    -> a player's position/state in the arena (shared arena sync, ~3 times a second)
 //  GET  /api/presence?arena=...  -> who is in the arena now
 //  POST /api/submit      -> a finished run: the server REPLAYS it with the same seed and inputs and only accepts
@@ -9,6 +10,7 @@
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { loadGame, replayRun } = require('./replay.js');
 const { decodeBody } = require('./codec.js');
+const { Room } = require('./room.js');
 
 const PORT = +(process.env.PORT || 8787);
 const GAME_HTML = process.env.GAME_HTML || path.join(__dirname, '..', 'minigame.html');
@@ -33,9 +35,14 @@ const CAPACITY = 40;                  // players per arena before the next one o
 const MAX_STEPS = 8 * 60 * 60;        // a run cannot be longer than 8 minutes of game time
 const SUBMIT_GAP = 3000;              // ms between submissions from one player
 
-const state = { arenas: {}, tokens: {}, board: {}, lastSubmit: {}, jobs: {} };
+const state = { arenas: {}, tokens: {}, board: {}, lastSubmit: {}, jobs: {}, rooms: {} };
 // a public id for a player in the arena: a hash of the secret token, so the token itself never leaves the server
 const peerId = (token) => crypto.createHash('sha256').update(String(token)).digest('hex').slice(0, 12);
+// the shared arena of a room: made once per room, from the room's seed
+function roomFor(A) {
+  if (!state.rooms[A.id]) state.rooms[A.id] = new Room(A.seed, Date.now(), peerId);
+  return state.rooms[A.id];
+}
 // small clean-up of what a player reports about how they move (other players only draw it, nothing is scored from it)
 const numOr = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
 const pointsOf = (a, n) => (Array.isArray(a) ? a.slice(0, n).filter(q => Array.isArray(q) && q.length >= 2)
@@ -132,6 +139,19 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') return send(res, 204, {});
   const url = new URL(req.url, 'http://x');
   try {
+    if (req.method === 'POST' && url.pathname === '/api/room/sync') {
+      // one request each way, about 10 times a second: send what I do, get the whole room back
+      const b = await readBody(req).catch(() => ({}));
+      const tok = state.tokens[b.token];
+      if (!tok || tok.arena !== b.arena) return send(res, 403, { ok: false });
+      const A = state.arenas[b.arena];
+      if (A.players[b.token]) A.players[b.token].seen = Date.now();    // still in the room list
+      const room = roomFor(A);
+      room.advance(Date.now());
+      room.join(b.token, tok.name);
+      room.input(b.token, { mx: b.mx, my: b.my, aim: b.aim, swing: b.swing });
+      return send(res, 200, Object.assign({ you: peerId(b.token) }, room.snapshot()));
+    }
     if (req.method === 'GET' && url.pathname === '/api/arenas') {
       // the rooms with players in them right now, the fullest first
       const rooms = Object.values(state.arenas).map(A => ({ arena: A.id, seed: A.seed, players: liveCount(A), capacity: CAPACITY }))
