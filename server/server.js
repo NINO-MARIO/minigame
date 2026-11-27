@@ -1,0 +1,179 @@
+// Zombie Warehouse arena server (no dependencies). Plain HTTP + JSON.
+//  POST /api/join        -> the current open arena (no matchmaking: you are in at once)
+//  POST /api/presence    -> a player's position/state in the arena (shared arena sync, ~3 times a second)
+//  GET  /api/presence?arena=...  -> who is in the arena now
+//  POST /api/submit      -> a finished run: the server REPLAYS it with the same seed and inputs and only accepts
+//                           the score the replay produces (anti-cheat by re-simulation)
+//  GET  /api/leaderboard?limit=50 -> best verified score per player
+const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
+const { loadGame, replayRun } = require('./replay.js');
+const { decodeBody } = require('./codec.js');
+
+const PORT = +(process.env.PORT || 8787);
+const GAME_HTML = process.env.GAME_HTML || path.join(__dirname, '..', 'minigame.html');
+const DATA = process.env.DATA || path.join(__dirname, 'data.json');
+// the game folder (index.html, minigame.html, assets/) is served by this same server when STATIC is not off
+const ROOT = process.env.ROOT || path.join(__dirname, '..');
+const STATIC = process.env.STATIC !== 'off';
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png',
+  '.json': 'application/json', '.css': 'text/css', '.txt': 'text/plain; charset=utf-8' };
+function serveStatic(url, res) {
+  let p = decodeURIComponent(url.pathname); if (p === '/' || p === '') p = '/index.html';
+  const file = path.normalize(path.join(ROOT, p));
+  if (!file.startsWith(path.normalize(ROOT) + path.sep)) return false;          // no walking out of the folder
+  const ext = path.extname(file).toLowerCase();
+  if (!MIME[ext] || path.basename(file) === 'data.json' || file.includes(path.sep + 'server' + path.sep)) return false;
+  let data; try { data = fs.readFileSync(file); } catch (e) { return false; }
+  res.writeHead(200, { 'Content-Type': MIME[ext], 'Cache-Control': 'no-cache' });
+  res.end(data); return true;
+}
+const ARENA_MS = 10 * 60 * 1000;      // a new arena every 10 minutes (a new seed)
+const CAPACITY = 40;                  // players per arena before the next one opens
+const MAX_STEPS = 8 * 60 * 60;        // a run cannot be longer than 8 minutes of game time
+const SUBMIT_GAP = 3000;              // ms between submissions from one player
+
+const state = { arenas: {}, tokens: {}, board: {}, lastSubmit: {}, jobs: {} };
+const queue = []; let busy = false;
+function kick() {
+  if (busy) return; busy = true;
+  setImmediate(function step() {
+    const job = queue.shift();
+    if (!job) { busy = false; return; }
+    const r = verify(job.body);
+    state.jobs[job.id] = { status: 'done', result: r };
+    if (r.ok) {
+      const tok = state.tokens[job.body.token], key = tok.pid;   // one row per player: the best verified run
+      const best = state.board[key];
+      if (!best || r.score > best.score) state.board[key] = { name: tok.name, score: r.score, wave: r.wave, kills: r.kills, arena: job.body.arena, at: Date.now() };
+      saveData();
+    }
+    setImmediate(step);
+  });
+}
+try { Object.assign(state.board, JSON.parse(fs.readFileSync(DATA, 'utf8')).board || {}); } catch (e) { /* first run */ }
+// Scores survive a restart when an outside store is set (STORE_URL, and STORE_KEY if the store needs a key).
+// The store is any HTTP service that answers GET with {"board": {...}} and accepts PUT with the same body.
+// On Render's free plan the local disk is erased on restart, so set STORE_URL there to keep the leaderboard.
+const STORE_URL = process.env.STORE_URL || '', STORE_KEY = process.env.STORE_KEY || '';
+const storeHeaders = () => Object.assign({ 'Content-Type': 'application/json' }, STORE_KEY ? { Authorization: 'Bearer ' + STORE_KEY } : {});
+async function loadStore() {
+  if (!STORE_URL) return;
+  try { const r = await fetch(STORE_URL, { headers: storeHeaders() }); const j = await r.json(); Object.assign(state.board, j.board || {}); console.log('scores loaded from store: ' + Object.keys(state.board).length); }
+  catch (e) { console.log('store not read (' + e.message + '), starting with an empty board'); }
+}
+let saveTimer = null;
+function saveData() {
+  try { fs.writeFileSync(DATA, JSON.stringify({ board: state.board })); } catch (e) { /* read-only disk: keep in memory */ }
+  if (!STORE_URL || saveTimer) return;
+  saveTimer = setTimeout(async () => {
+    saveTimer = null;
+    try { await fetch(STORE_URL, { method: 'PUT', headers: storeHeaders(), body: JSON.stringify({ board: state.board }) }); }
+    catch (e) { console.log('store not saved (' + e.message + ')'); }
+  }, 1000);
+}
+
+const arenaIdNow = (t = Date.now()) => 'A' + Math.floor(t / ARENA_MS).toString(36);
+function seedOf(id) { return parseInt(crypto.createHash('sha256').update('zw:' + id).digest('hex').slice(0, 8), 16) >>> 0; }
+function arenaFor(id) {
+  if (!state.arenas[id]) state.arenas[id] = { id, seed: seedOf(id), players: {}, count: 0 };
+  return state.arenas[id];
+}
+// the open arena: the newest one that still has room (adds a sub-arena when the first is full)
+function openArena() {
+  let id = arenaIdNow(), k = 0;
+  for (;;) {
+    const a = arenaFor(k ? id + '-' + k : id);
+    const live = Object.values(a.players).filter(p => Date.now() - p.seen < 15000).length;
+    if (live < CAPACITY) return a;
+    k++;
+  }
+}
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let s = ''; req.on('data', c => { s += c; if (s.length > 8e6) { reject(new Error('too big')); req.destroy(); } });
+    req.on('end', () => { try { resolve(s ? JSON.parse(s) : {}); } catch (e) { reject(e); } });
+  });
+}
+function send(res, code, obj) {
+  res.writeHead(code, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS' });
+  res.end(JSON.stringify(obj));
+}
+let gameCache = null;   // the game is read once; each replay gets a fresh sandbox
+function verify(body) {
+  let ev;
+  try { ev = decodeBody(body); } catch (e) { return { ok: false, error: 'bad record: ' + e.message }; }
+  const { arena, seed, token, n, claim } = body;
+  const tok = state.tokens[token];
+  if (!tok || tok.arena !== arena) return { ok: false, error: 'not in this arena' };
+  const A = state.arenas[arena];
+  if (!A || A.seed !== (seed >>> 0)) return { ok: false, error: 'wrong seed' };
+  if (!Number.isInteger(n) || n < 1 || n > MAX_STEPS) return { ok: false, error: 'bad length' };
+  if (!Array.isArray(ev) || ev.length > n + 1 || !claim) return { ok: false, error: 'bad record' };
+  const now = Date.now();
+  if (state.lastSubmit[token] && now - state.lastSubmit[token] < SUBMIT_GAP) return { ok: false, error: 'too fast' };
+  state.lastSubmit[token] = now;
+  const Z = loadGame(GAME_HTML);
+  const r = replayRun(Z, seed, n, ev);
+  if (r.score !== claim.score || r.wave !== claim.wave || r.kills !== claim.kills)
+    return { ok: false, error: 'replay does not match', replay: { score: r.score, wave: r.wave, kills: r.kills } };
+  return { ok: true, score: r.score, wave: r.wave, kills: r.kills };
+}
+
+const server = http.createServer(async (req, res) => {
+  if (req.method === 'OPTIONS') return send(res, 204, {});
+  const url = new URL(req.url, 'http://x');
+  try {
+    if (req.method === 'POST' && url.pathname === '/api/join') {
+      const body = await readBody(req).catch(() => ({}));
+      const A = openArena();
+      const token = crypto.randomBytes(12).toString('hex');
+      const name = String(body.name || 'ผู้รอดชีวิต').slice(0, 20);
+      const pid = String(body.pid || token.slice(0, 12)).slice(0, 40);
+      state.tokens[token] = { arena: A.id, name, pid };
+      A.players[token] = { name, seen: Date.now(), x: 0, y: 0, hp: 100, wave: 0, kills: 0, score: 0 };
+      return send(res, 200, { arena: A.id, seed: A.seed, token, name, players: Object.keys(A.players).length });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/presence') {
+      const b = await readBody(req).catch(() => ({}));
+      const tok = state.tokens[b.token];
+      if (!tok || tok.arena !== b.arena) return send(res, 403, { ok: false });
+      const A = state.arenas[b.arena];
+      A.players[b.token] = Object.assign(A.players[b.token] || {}, { name: tok.name, seen: Date.now(),
+        x: +b.x || 0, y: +b.y || 0, hp: +b.hp || 0, wave: +b.wave || 0, kills: +b.kills || 0, score: +b.score || 0 });
+      return send(res, 200, { ok: true });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/presence') {
+      const A = state.arenas[url.searchParams.get('arena')];
+      if (!A) return send(res, 200, { players: [] });
+      const live = Object.values(A.players).filter(p => Date.now() - p.seen < 5000)
+        .map(p => ({ name: p.name, x: p.x, y: p.y, hp: p.hp, wave: p.wave }));
+      return send(res, 200, { players: live, count: live.length });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/submit') {
+      // the replay runs in a queue (one at a time, so the server stays responsive); poll GET /api/submit?id=
+      const body = await readBody(req).catch(() => ({}));
+      const id = crypto.randomBytes(8).toString('hex');
+      state.jobs[id] = { status: 'queued' };
+      queue.push({ id, body });
+      kick();
+      return send(res, 202, { id, status: 'queued' });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/submit') {
+      const job = state.jobs[url.searchParams.get('id')];
+      if (!job) return send(res, 404, { error: 'unknown id' });
+      return send(res, job.status === 'done' ? (job.result.ok ? 200 : 422) : 202, job.status === 'done' ? job.result : { status: job.status });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/leaderboard') {
+      const limit = Math.min(200, +(url.searchParams.get('limit') || 50));
+      const rows = Object.values(state.board).sort((a, b) => b.score - a.score || a.at - b.at).slice(0, limit);
+      return send(res, 200, { rows });
+    }
+    if (req.method === 'GET' && url.pathname === '/health') return send(res, 200, { ok: true, arenas: Object.keys(state.arenas).length });
+    if (req.method === 'GET' && STATIC && serveStatic(url, res)) return;
+    send(res, 404, { error: 'not found' });
+  } catch (e) { send(res, 500, { error: String(e && e.message || e) }); }
+});
+server.keepAliveTimeout = 60000; server.headersTimeout = 65000;
+if (require.main === module) { loadStore().then(() => server.listen(PORT, () => console.log('arena server on ' + PORT))); }
+module.exports = { server, arenaIdNow, seedOf, loadStore };

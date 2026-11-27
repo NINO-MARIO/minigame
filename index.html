@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZW / Survival Protocol</title>
+<style>
+  :root{--bg:#121410;--panel:#1a1d17;--panel2:#20241d;--line:#2c3228;--orange:#f2862b;--txt:#ece7d8;--mut:#8f9585;--ok:#b5e07a;--lock:#4d5346}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--txt);font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif}
+  button,input,label,a,[data-click]{cursor:pointer}
+  button{font:inherit}
+  .topbar{height:40px;background:#000}                       /* the bar stays, its text is removed */
+  header{display:flex;align-items:center;justify-content:space-between;padding:14px 28px;border-bottom:1px solid var(--line)}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:2px;font-size:12px;color:var(--txt);text-decoration:none}
+  .logo{width:30px;height:30px;background:var(--orange);clip-path:polygon(0 0,100% 0,100% 70%,50% 100%,0 70%)}
+  nav{display:flex;gap:26px}
+  nav button{background:none;border:0;color:var(--mut);font-size:14px;padding:8px 2px;border-bottom:2px solid transparent}
+  nav button.on{color:var(--txt);border-bottom-color:var(--orange)}
+  .me{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--mut)}
+  .me img{width:38px;height:38px;border-radius:50%;border:2px solid var(--orange);background:#111}
+  .me b{display:block;color:var(--txt);font-size:12px}
+  .me small{color:var(--ok);letter-spacing:1px}
+  main{padding:34px 28px 40px;max-width:1120px;margin:0 auto}
+  .view{display:none}.view.on{display:block}
+  .eyebrow{color:var(--orange);font-size:11px;letter-spacing:2px;margin-bottom:12px}
+  .hero{display:grid;grid-template-columns:1fr 1fr;gap:34px;align-items:start}
+  h1{font-family:Impact,"Arial Narrow",sans-serif;font-size:76px;line-height:.92;margin:0;letter-spacing:1px}
+  h1 span{display:block;color:transparent;-webkit-text-stroke:1.5px var(--txt)}
+  h2{font-family:Impact,"Arial Narrow",sans-serif;font-size:44px;margin:0 0 6px;letter-spacing:1px}
+  .lead{color:#c9c4b2;line-height:1.9;margin:20px 0}
+  .tags{display:flex;gap:18px;color:var(--mut);font-size:13px;margin-bottom:22px}
+  .cta{display:flex;justify-content:space-between;align-items:center;width:100%;background:var(--orange);color:#15110b;border:0;padding:17px 20px;font-size:17px;font-weight:700;clip-path:polygon(0 0,100% 0,100% 80%,94% 100%,0 100%)}
+  .cta:hover{filter:brightness(1.07)}
+  .sub{display:flex;justify-content:space-between;color:var(--mut);font-size:12px;margin-top:12px}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:34px;border-top:1px solid var(--line);padding-top:26px}
+  .stat{background:none;border:0;color:var(--txt);text-align:left;padding:0}
+  .stat b{display:block;font-family:Impact,sans-serif;font-size:40px;font-weight:400}
+  .stat small{color:var(--mut);font-size:12px}
+  .preview{position:relative;height:400px;background:linear-gradient(135deg,#1b1f18,#11140f);border:1px solid var(--line);overflow:hidden}
+  .preview canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+  .crate{position:absolute;background:#5a3b1f;border:2px solid #7c5530;box-shadow:inset 0 0 0 3px #3e2814}
+  .tag{position:absolute;top:14px;background:#0c0e0b;border:1px solid var(--line);font-size:11px;letter-spacing:2px;padding:6px 10px}
+  .preview .sect{position:absolute;left:20px;right:20px;bottom:18px;background:linear-gradient(180deg,rgba(10,12,9,0),rgba(10,12,9,.85) 40%)}
+  .preview .sect{padding-top:30px}
+  .preview .sect small{color:var(--mut);font-size:11px;letter-spacing:2px}
+  .preview .sect b{display:block;font-family:Impact,sans-serif;font-size:30px;font-weight:400;margin:4px 0}
+  .click{cursor:pointer;transition:border-color .15s,transform .15s}
+  .click:hover{border-color:var(--orange)}
+  .row3{display:grid;grid-template-columns:1.3fr 1fr;gap:16px;margin-top:40px;border-top:1px solid var(--line);padding-top:26px}
+  .ctrls{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .ctrl{background:var(--panel);border:1px solid var(--line);padding:12px;display:flex;gap:10px;align-items:center;text-align:left;color:var(--txt)}
+  .ctrl i{width:28px;height:28px;border:1px solid var(--line);display:inline-block;flex:0 0 28px}
+  .ctrl b{display:block;font-size:13px}.ctrl small{color:var(--mut);font-size:11px}
+  .card{background:var(--panel);border:1px solid var(--line);padding:18px}
+  .survivor-mini{display:flex;gap:14px;align-items:center}
+  .survivor-mini img{width:58px;height:58px;border-radius:50%;border:2px solid var(--orange)}
+  .board{display:flex;flex-direction:column;gap:8px}
+  .brow{display:grid;grid-template-columns:44px 1fr auto;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--line);padding:12px 14px}
+  .brow.me{border-color:var(--orange)}
+  .brow .rk{font-family:Impact,sans-serif;font-size:26px;color:var(--orange)}
+  .brow .nm{font-size:15px;font-weight:700}
+  .brow .sub{font-size:12px;color:var(--mut);margin-top:2px}
+  .brow .sc{font-family:Impact,sans-serif;font-size:26px;text-align:right}
+  .foot{display:flex;justify-content:space-between;color:var(--mut);font-size:11px;letter-spacing:1px;margin-top:34px;padding-top:18px;border-top:1px solid var(--line)}
+  .foot button{background:none;border:0;color:var(--mut);font-size:11px;letter-spacing:1px;padding:0}
+  .panel{background:var(--panel);border:1px solid var(--line);padding:24px}
+  .ring{display:flex;flex-direction:column;align-items:center;text-align:center}
+  .ring img{width:118px;height:118px;border-radius:50%;border:3px solid var(--orange);background:#111}
+  .xp{height:4px;background:var(--line);margin:22px 0 8px}.xp i{display:block;height:100%;background:var(--orange)}
+  .nums{display:flex;justify-content:space-between;color:var(--mut);font-size:12px}
+  .big{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:24px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:20px 0}
+  .big b{display:block;font-family:Impact,sans-serif;font-size:36px;font-weight:400}.big small{color:var(--mut);font-size:12px}
+  .kv{display:flex;justify-content:space-between;padding:9px 0;color:#c9c4b2;font-size:14px;border-bottom:1px solid var(--line)}
+  .kv b{color:var(--txt)}
+  .tabs{display:flex;gap:10px;margin-bottom:18px}
+  .tabs button{background:none;border:1px solid var(--line);color:var(--txt);padding:10px 18px}
+  .tabs button.on{border-color:var(--ok);color:var(--ok)}
+  .item{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 0;border-bottom:1px solid var(--line)}
+  .item h4{margin:0;font-size:16px;font-weight:700}
+  .item h4 em{font-style:normal;color:var(--mut);font-size:11px;letter-spacing:1px;margin-left:8px}
+  .item p{margin:5px 0 0;color:var(--mut);font-size:13px}
+  .item.on h4{color:var(--ok)}
+  .btn{background:none;border:1px solid #6b7262;color:var(--txt);padding:9px 16px;min-width:96px}
+  .btn.on{border-color:var(--ok);color:var(--ok)}
+  .btn[disabled]{border-color:var(--lock);color:var(--lock);cursor:not-allowed}
+  .frames{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:10px}
+  .fr{background:var(--panel2);border:1px solid var(--line);padding:16px 10px;text-align:center;color:var(--txt)}
+  .fr.sel{border-color:var(--orange)}.fr.lock{color:#5a6052}
+  .fr img{width:52px;height:52px;border-radius:50%;display:block;margin:0 auto 10px;background:#111}
+  .fr .ring2{width:52px;height:52px;border-radius:50%;margin:0 auto 10px}
+  .fr small{display:block;color:var(--mut);font-size:12px;margin-top:6px}
+  .switch{display:flex;justify-content:space-between;align-items:center;padding:20px 0;border-bottom:1px solid var(--line)}
+  .switch label{display:flex;gap:10px;align-items:center}
+  input[type=checkbox]{width:20px;height:20px;accent-color:var(--orange)}
+  input[type=range]{width:300px;accent-color:var(--orange)}
+  .keys{display:flex;justify-content:space-between;padding:8px 0;color:#c9c4b2;font-size:14px}
+  @media (max-width:820px){.hero,.row3{grid-template-columns:1fr}h1{font-size:54px}.frames{grid-template-columns:repeat(2,1fr)}.ctrls{grid-template-columns:1fr}
+    header{flex-wrap:wrap;gap:10px 12px;padding:12px 14px}
+    .brand{font-size:11px;letter-spacing:1px;white-space:nowrap}
+    .me{white-space:nowrap;font-size:11px;order:2}
+    .me b{font-size:12px}
+    nav{order:3;width:100%;display:grid;grid-template-columns:repeat(4,1fr);gap:0}
+    nav button{font-size:13px;white-space:nowrap;padding:8px 2px;text-align:center}
+    main{padding:24px 14px 34px}
+    .sub{flex-wrap:wrap;gap:6px}
+    .foot{flex-direction:column;align-items:flex-start;gap:8px}
+    .foot button{text-align:left}
+    .big{grid-template-columns:repeat(3,1fr)}
+  }
+</style>
+</head>
+<body>
+<div class="topbar"></div>
+
+<header>
+  <a class="brand" data-click="home"><span class="logo"></span>ZW / SURVIVAL</a>
+  <nav>
+    <button data-tab="play" class="on">เล่นเกม</button>
+    <button data-tab="survivor">ผู้รอดชีวิต</button>
+    <button data-tab="board">อันดับ</button>
+    <button data-tab="settings">ตั้งค่า</button>
+  </nav>
+  <div class="me click" data-click="survivor"><img id="hdrPortrait" src="assets/portrait.png" alt=""><div><b id="hdrName">มิคาสะ อาเคอร์แมน</b><small id="hdrLevel">LEVEL 01</small></div></div>
+</header>
+
+<main>
+  <!-- PLAY -->
+  <section class="view on" id="v-play">
+    <div class="hero">
+      <div>
+        <div class="eyebrow">● OUTBREAK ACTIVE &nbsp;/ ภารกิจเอาตัวรอด</div>
+        <h1>ZOMBIE<span>WAREHOUSE</span></h1>
+        <p class="lead">โกดังถูกปิดตาย ฝูงซอมบี้กำลังเข้ามา<br>ใช้ตาและตะขอล้อมรอบ รอดให้นานที่สุด<br>ทุกด่านคือโอกาสที่จะทำลายสถิติของคุณ</p>
+        <div class="tags"><span data-click="settings">🛡 เอาตัวรอดไม่จำกัดด่าน</span><span data-click="settings">⚔ ตะขอ + ตาบูต</span></div>
+        <button class="cta" data-click="game"><span>⚔&nbsp;&nbsp;เริ่มภารกิจ</span><span>→</span></button>
+        <div class="sub"><span>พร้อมเข้าสู่สนาม</span><span>SOLO · ENDLESS</span></div>
+        <div class="stats">
+          <button class="stat" data-click="survivor"><b id="stWave">0</b><small>ด่านสูงสุด</small></button>
+          <button class="stat" data-click="survivor"><b id="stScore">0</b><small>คะแนนสูงสุด</small></button>
+          <button class="stat" data-click="survivor"><b id="stKills">0</b><small>ซอมบี้ที่กำจัด</small></button>
+        </div>
+      </div>
+      <div class="preview click" data-click="game">
+        <canvas id="arena"></canvas>
+        <div class="tag" style="left:14px;top:14px">SECTOR 07</div>
+        <div class="tag" style="right:14px;top:14px">SURVIVAL MODE</div>
+        <div class="sect"><small>YOUR NEXT BATTLEGROUND</small><b>THE WAREHOUSE ↗</b><small>ไม่มีทางออก มีแค่คุณ ดาบ และฝูงซอมบี้</small></div>
+      </div>
+    </div>
+    <div class="row3">
+      <div>
+        <div class="eyebrow">รู้จักอุปกรณ์ของคุณ</div>
+        <div class="ctrls">
+          <button class="ctrl click" data-click="settings"><i></i><span><b>เคลื่อนที่</b><small>W A S D / จอยซ้าย</small></span></button>
+          <button class="ctrl click" data-click="settings"><i></i><span><b>ยิงตะขอ</b><small>กดค้างเล็ง ปล่อยเพื่อยิง</small></span></button>
+          <button class="ctrl click" data-click="settings"><i></i><span><b>ฟันหมุน</b><small>Space / แตะปุ่มฟัน</small></span></button>
+        </div>
+      </div>
+      <div class="card click survivor-mini" data-click="survivor" style="align-self:end">
+        <img id="cardPortrait" src="assets/portrait.png" alt="">
+        <div><b id="cardName">มิคาสะ อาเคอร์แมน</b><br><small style="color:var(--mut)">หน่วยสำรวจ · ผู้เชี่ยวชาญดาบคู่</small><br><small id="cardStats" style="color:var(--ok)">HP 100 / SP 300</small></div>
+        <b style="margin-left:auto;font-family:Impact;font-size:26px;color:var(--orange)" id="cardLv">01</b>
+      </div>
+    </div>
+  </section>
+
+  <!-- SURVIVOR -->
+  <section class="view" id="v-survivor">
+    <div class="eyebrow" id="sDossier">SURVIVOR DOSSIER / 01</div>
+    <h2>KNOW YOUR SURVIVOR<span style="color:var(--orange)">.</span></h2>
+    <p class="lead" style="margin-top:6px">กำจัดซอมบี้เพื่อเพิ่มเลเวล ปลดล็อกและเลือกสกิลสำหรับภารกิจถัดไป</p>
+    <div class="panel">
+      <div class="ring"><img id="sPortrait" src="assets/portrait.png" alt="">
+        <div style="margin-top:14px;font-size:18px">มิคาสะ อาเคอร์แมน</div>
+        <div style="margin-top:6px;color:var(--ok);font-size:12px;letter-spacing:2px" id="sRank">SURVEY CORPS / LEVEL 1</div>
+      </div>
+      <div class="xp"><i id="sXp" style="width:0%"></i></div>
+      <div class="nums"><span id="sXpTxt">0 / 15 XP</span><span id="sXpNeed">อีก 15 ตัวเพื่อเลเวลถัดไป</span></div>
+      <div class="big">
+        <div><b id="sHp">100</b><small>พลังชีวิต</small></div>
+        <div><b id="sSp">300</b><small>แก๊สสูงสุด</small></div>
+        <div><b id="sSpd">235</b><small>ความเร็วเดิน</small></div>
+      </div>
+      <div class="kv"><span>ภารกิจที่เล่น</span><b id="sRuns">0</b></div>
+      <div class="kv"><span>กำจัดทั้งหมด</span><b id="sKills">0</b></div>
+      <div class="kv"><span>กรอบที่ปลดล็อก</span><b id="sFrames">2 / 16</b></div>
+    </div>
+
+    <div class="panel" style="margin-top:18px">
+      <div class="tabs">
+        <button data-sub="passive" class="on">Passive</button>
+        <button data-sub="skill">Skill</button>
+        <button data-sub="ui">UI Skill</button>
+      </div>
+      <div id="subList"></div>
+    </div>
+  </section>
+
+  <!-- LEADERBOARD -->
+  <section class="view" id="v-board">
+    <div class="eyebrow">VERIFIED LEADERBOARD</div>
+    <h2>TOP SURVIVORS<span style="color:var(--orange)">.</span></h2>
+    <p class="lead" style="margin-top:6px">คะแนนทุกอันดับผ่านการยืนยันด้วยการเล่นซ้ำบนเซิร์ฟเวอร์ ไม่ใช่ค่าที่เครื่องส่งมาเอง</p>
+    <div style="display:flex;gap:10px;align-items:center;margin:10px 0 16px"><button class="btn" id="boardReload">รีเฟรช</button><span id="boardMsg" style="color:var(--mut);font-size:13px"></span></div>
+    <div id="boardList" class="board"></div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section class="view" id="v-settings">
+    <div class="eyebrow">FIELD CONFIGURATION</div>
+    <h2>MAKE IT YOURS<span style="color:var(--orange)">.</span></h2>
+    <p class="lead" style="margin-top:6px">ปรับการควบคุมและเลือกกรอบผู้รอดชีวิต การตั้งค่านี้บันทึกอัตโนมัติ</p>
+    <div class="panel">
+      <h3 style="margin:0 0 6px;font-size:18px">การเล่นและเอฟเฟกต์</h3>
+      <div class="switch"><label>ความเร็วตะขอ <b id="setSpdTxt" style="color:var(--ok);margin-left:10px">2200 px/s</b></label><input id="setSpd" type="range" min="0" max="100" step="1"></div>
+      <div class="switch"><label>สวิงอัตโนมัติ</label><input id="setSwing" type="checkbox"></div>
+      <div class="switch"><label>เอฟเฟกต์เมื่อโดนโจมตี</label><input id="setFlash" type="checkbox"></div>
+      <div class="switch"><label>เงากระจกบนรูปโปรไฟล์</label><input id="setGloss" type="checkbox"></div>
+      <h4 style="margin:22px 0 4px;color:var(--mut);font-size:12px;letter-spacing:1px">ปุ่มลัดเพิ่มเติม</h4>
+      <div class="keys"><span>เร่งความเร็ว</span><b>X</b></div>
+      <div class="keys"><span>เรียกมินิมิคาสะ</span><b>N</b></div>
+      <div class="keys"><span>หยุด / เล่นต่อ</span><b>P / Escape</b></div>
+    </div>
+    <div class="panel" style="margin-top:18px">
+      <h3 style="margin:0 0 4px;font-size:18px">กรอบผู้รอดชีวิต</h3>
+      <div class="nums" style="margin-bottom:6px"><span id="frInfo">ปลดล็อกแล้ว 2/16</span><span>ฆ่าซอมบี้รวม <b id="frKills">0</b> ตัว</span></div>
+      <div class="frames" id="frameGrid"></div>
+    </div>
+  </section>
+
+  <div class="foot"><span>ZOMBIE WAREHOUSE © 2026</span><button data-click="settings">ความก้าวหน้าบันทึกกับอุปกรณ์นี้</button><button data-click="survivor">ไม่มีของสะสมหายาก · พร้อมเล่นต่อทันที</button></div>
+</main>
+
+<script src="config.js"></script>
+<script>
+const KEY = 'zombie_warehouse_profile_v1';
+const TAU = Math.PI * 2;
+// the arena server (run server/server.js; change this to the deployed address when you host it)
+// same server as this page when the server serves the game; otherwise config.js (window.ZW_API) or local test server
+const API_BASE = window.ZW_API || (location.protocol.startsWith('http') ? location.origin : 'http://localhost:8787');
+const DEFAULT = { kills: 0, bestWave: 0, bestScore: 0, frame: 'bronze', gloss: true, flash: true, size: 'm', hookV: 50, autoSwing: false, pSet: {}, pLang: 'en', kSet: {}, uSet: {} };
+function loadP(){ try { return Object.assign({}, DEFAULT, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch(e){ return Object.assign({}, DEFAULT); } }
+let P = loadP();
+function saveP(){ try { localStorage.setItem(KEY, JSON.stringify(P)); } catch(e){} }
+const lvOf = k => Math.floor(k / 15) + 1;
+const $ = id => document.getElementById(id);
+
+// the same lists the game uses
+const PASSIVES = [
+  { id:'autoBoot', lv:1, en:'Auto Boost', th:'บูทอัตโนมัติ', d:'เร่งความเร็วตัวอัตโนมัติเมื่อตะขอเกี่ยวจุดแรก' },
+  { id:'swiftHook', lv:2, en:'Swift Hook', th:'ตะขอไว', d:'ความเร็วตะขอเพิ่มขึ้น 20%' },
+  { id:'gasSaver', lv:3, en:'Gas Saver', th:'ประหยัดแก๊ส', d:'ใช้แก๊สกับตะขอและบูทน้อยลง 25%' },
+  { id:'spinFrenzy', lv:4, en:'Spin Frenzy', th:'หมุนคลั่ง', d:'ฟันหมุนเร็วขึ้น 15%' },
+  { id:'airTank', lv:5, en:'Air Tank', th:'ถังอากาศ', d:'ฟื้นแก๊สเพิ่ม 8 หน่วยต่อวินาทีระหว่างเกี่ยวจุด' },
+  { id:'comboKeeper', lv:6, en:'Combo Keeper', th:'รักษาคอมโบ', d:'รักษาคอมโบได้นาน 15 วินาที' },
+  { id:'ironGrip', lv:8, en:'Iron Grip', th:'จับแน่น', d:'ซอมบี้แพรี่การฟันเพิ่มขึ้น 10%' },
+  { id:'cableMaster', lv:10, en:'Cable Master', th:'ปรมาจารย์เชือก', d:'เกี่ยวได้สูงสุด 8 จุด' },
+];
+const SKILLS = [
+  { id:'homing', lv:1, en:'Curve Shift', th:'เบี่ยงวิถี', d:'เบี่ยงวิถีเข้าหามอนสเตอร์ใกล้ๆ ขณะใช้ตะขอ' },
+  { id:'kill', lv:1, en:'Think you can escape?', th:'คิดว่าจะหนีไปได้เหรอ', d:'เกี่ยว 2 เส้นเพื่อพุ่งตีศัตรูตัวเดียวในระยะใกล้' },
+  { id:'rage', lv:1, en:'Rage', th:'โกรธ', d:'ฆ่าระหว่างนั่นแล้วเทเลพอร์ตไปตัวถัดไปต่อเนื่อง' },
+];
+const UI = [
+  { id:'scan', lv:1, en:'Monster Scan', th:'เส้นชี้มอนสเตอร์', d:'แสดงขอบขาวดำรอบตัวมอนสเตอร์ ช่วยสแกน' },
+  { id:'mini', lv:1, en:'Mini Mikasa', th:'มินิมิคาสะ', d:'เรียกผู้ช่วย 3 ตัว 20 วิ คูลดาวน์ 30 วิ (กด N)' },
+];
+const FRAMES = [
+  ['bronze','สัมฤทธิ์',0,'#f0b070','#8a4b1f'],['silver','เงินเรียบ',0,'#fbfdff','#8e97a3'],['gold','ทองสำนัก',5,'#fff3b0','#c9920a'],
+  ['survey','หน่วยสำรวจ',10,'#7fb06a','#2e4a22'],['neonc','นีออนฟ้า',20,'#7ff7ff','#0a7ea4'],['neonp','นีออนม่วง',30,'#f0a8ff','#6a1fa8'],
+  ['flame','เปลวไฟ',45,'#ffe08a','#ff5a00'],['ice','น้ำแข็ง',60,'#ffffff','#7fd6ff'],['emerald','มรกต',80,'#9affc4','#0f7a4a'],
+  ['blood','เลือดสด',100,'#ff8a8a','#8a0010'],['starg','ดาวทอง',130,'#fff6c0','#d4a017'],['diamond','เพชร',160,'#ffffff','#a8c8ff'],
+  ['wood','ไม้เก่า',200,'#c79a62','#5b3a1e'],['digital','ดิจิทัล',250,'#b6fff5','#0b3c49'],['shadow','เงาดำ',300,'#7a6bb0','#120a22'],
+  ['royal','ราชัน',400,'#ff6ad5','#ffd166'],
+];
+
+// ---- navigation: every element with data-click does something
+function showTab(t){
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + t));
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  if (t === 'survivor') paintSurvivor();
+  if (t === 'settings') paintSettings();
+  if (t === 'board') paintBoard();
+  if (t === 'play') { paintPlay(); startArena(); }
+  window.scrollTo(0,0);
+}
+document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
+document.querySelectorAll('[data-click]').forEach(el => el.addEventListener('click', () => {
+  const a = el.dataset.click;
+  if (a === 'game') enterArena();
+  else if (a === 'home') showTab('play');
+  else showTab(a);
+}));
+
+// ---- play
+function paintPlay(){
+  $('stWave').textContent = String(P.bestWave||0).padStart(2,'0');
+  $('stScore').textContent = P.bestScore||0;
+  $('stKills').textContent = P.kills||0;
+}
+// ---- survivor
+let sub = 'passive';
+function paintHeader(){
+  const lv = lvOf(P.kills||0);
+  $('hdrLevel').textContent = 'LEVEL ' + String(lv).padStart(2,'0');
+  $('cardLv').textContent = String(lv).padStart(2,'0');
+  $('sRank').textContent = 'SURVEY CORPS / LEVEL ' + lv;
+}
+function paintSurvivor(){
+  paintHeader();
+  const k = P.kills||0, lv = lvOf(k), into = k % 15;
+  $('sXp').style.width = (into/15*100) + '%';
+  $('sXpTxt').textContent = into + ' / 15 XP';
+  $('sXpNeed').textContent = 'อีก ' + (15 - into) + ' ตัวเพื่อเลเวลถัดไป';
+  $('sRuns').textContent = P.runs || 0;
+  $('sKills').textContent = k;
+  const unlocked = FRAMES.filter(f => k >= f[2]).length;
+  $('sFrames').textContent = unlocked + ' / ' + FRAMES.length;
+  $('sDossier').textContent = 'SURVIVOR DOSSIER / 0' + Math.min(9, lv);
+  paintSub();
+}
+function list(items, kind){
+  const k = P.kills||0, lv = lvOf(k);
+  return items.map(s => {
+    const set = kind === 'passive' ? P.pSet : (kind === 'skill' ? P.kSet : P.uSet);
+    const on = !!set[s.id], locked = lv < s.lv;
+    const btn = locked ? `<button class="btn" disabled>🔒 LV ${s.lv}</button>`
+                       : `<button class="btn ${on?'on':''}" data-id="${s.id}" data-kind="${kind}">${on?'ปิดใช้':'เปิดใช้'}</button>`;
+    return `<div class="item ${on?'on':''}"><div><h4>${s.en}<em>LV ${s.lv}</em></h4><p>${s.th} · ${s.d}</p></div>${btn}</div>`;
+  }).join('');
+}
+function paintSub(){
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.sub === sub));
+  const items = sub === 'passive' ? list(PASSIVES,'passive') : sub === 'skill' ? list(SKILLS,'skill') : list(UI,'ui');
+  $('subList').innerHTML = items;
+}
+document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => { sub = b.dataset.sub; paintSub(); }));
+$('subList').addEventListener('click', e => {
+  const b = e.target.closest('button[data-id]'); if (!b || b.disabled) return;
+  const set = b.dataset.kind === 'passive' ? P.pSet : (b.dataset.kind === 'skill' ? P.kSet : P.uSet);
+  set[b.dataset.id] = !set[b.dataset.id]; saveP(); paintSub();
+});
+// ---- settings
+function paintSettings(){
+  $('setSpd').value = P.hookV; $('setSpdTxt').textContent = (1200 + P.hookV*20) + ' px/s';
+  $('setSwing').checked = !!P.autoSwing; $('setFlash').checked = !!P.flash; $('setGloss').checked = !!P.gloss;
+  $('frInfo').textContent = 'ปลดล็อกแล้ว ' + FRAMES.filter(f => (P.kills||0) >= f[2]).length + '/' + FRAMES.length;
+  $('frKills').textContent = P.kills||0;
+  $('frameGrid').innerHTML = FRAMES.map(f => {
+    const lock = (P.kills||0) < f[2], sel = P.frame === f[0];
+    return `<button class="fr ${sel?'sel':''} ${lock?'lock':''}" data-frame="${f[0]}" ${lock?'disabled':''}>
+      <div class="ring2" style="background:radial-gradient(circle,#111 52%,${f[3]} 54%,${f[4]} 100%);border:2px solid ${f[4]}"></div>
+      ${f[1]}<small>${lock ? 'ฆ่า '+f[2]+' ตัว' : (sel ? 'กำลังใช้งาน' : 'ปลดล็อกแล้ว')}</small></button>`;
+  }).join('');
+}
+$('setSpd').addEventListener('input', e => { P.hookV = +e.target.value; saveP(); paintSettings(); });
+$('setSwing').addEventListener('change', e => { P.autoSwing = e.target.checked; saveP(); });
+$('setFlash').addEventListener('change', e => { P.flash = e.target.checked; saveP(); });
+$('setGloss').addEventListener('change', e => { P.gloss = e.target.checked; saveP(); });
+$('frameGrid').addEventListener('click', e => { const b = e.target.closest('button[data-frame]'); if (!b || b.disabled) return; P.frame = b.dataset.frame; saveP(); paintSettings(); });
+
+
+// ---------- arena preview (real sprites from assets/) ----------
+const PV = {"sprites":{"Elite1_body1":{"x":205,"y":0,"w":64,"h":100},"Elite1_head2":{"x":314,"y":201,"w":41,"h":42},"Elite1_handL2":{"x":99,"y":129,"w":46,"h":62},"Elite1_handR2":{"x":271,"y":0,"w":31,"h":77},"Elite1_legL2":{"x":424,"y":129,"w":31,"h":53},"Elite1_legL1":{"x":357,"y":201,"w":38,"h":42},"Elite1_legR1":{"x":411,"y":253,"w":73,"h":36},"Elite1_legR2":{"x":178,"y":129,"w":35,"h":59},"Elite2_body":{"x":121,"y":0,"w":82,"h":113},"Elite2_head":{"x":251,"y":253,"w":40,"h":38},"Elite2_handL2":{"x":82,"y":201,"w":51,"h":49},"Elite2_handR1":{"x":124,"y":253,"w":66,"h":40},"Elite2_legL1":{"x":231,"y":129,"w":42,"h":57},"Elite2_legL2":{"x":135,"y":201,"w":35,"h":48},"Elite2_legR1":{"x":192,"y":253,"w":57,"h":40},"Elite2_legR2":{"x":229,"y":201,"w":32,"h":46},"Elite3_body":{"x":65,"y":0,"w":54,"h":125},"Elite3_head":{"x":38,"y":129,"w":59,"h":66},"Elite3_handL2":{"x":331,"y":296,"w":23,"h":33},"Elite3_handR":{"x":0,"y":296,"w":51,"h":36},"Elite3_legL1":{"x":70,"y":334,"w":23,"h":17},"Elite3_legL3":{"x":124,"y":334,"w":23,"h":14},"Elite3_legR1":{"x":476,"y":296,"w":29,"h":25},"Elite3_legR3":{"x":239,"y":334,"w":22,"h":12},"jiangshi1_zombie_body1":{"x":53,"y":296,"w":27,"h":36},"zombie_head":{"x":36,"y":334,"w":15,"h":19},"jiangshi1_zombie_handL1":{"x":111,"y":296,"w":21,"h":35},"jiangshi1_zombie_handR1":{"x":457,"y":201,"w":29,"h":41},"zombie_legL1":{"x":191,"y":201,"w":36,"h":47},"zombie_legL2":{"x":371,"y":296,"w":12,"h":26},"zombie_legR2":{"x":385,"y":296,"w":19,"h":26},"zombie_legR1":{"x":149,"y":334,"w":28,"h":14},"jiangshi3_zombie_body1":{"x":82,"y":296,"w":27,"h":36},"jiangshi3_zombie_handL1":{"x":157,"y":296,"w":21,"h":35},"jiangshi3_zombie_handR1":{"x":31,"y":253,"w":29,"h":41}},"models":[{"name":"Elite1","body":"Elite1_body1","head":"Elite1_head2","hL":"Elite1_handL2","hR":"Elite1_handR2","legL":["Elite1_legL2","Elite1_legL1"],"legR":["Elite1_legR1","Elite1_legR2"],"bodyMax":100},{"name":"Elite2_Flip","body":"Elite2_body","head":"Elite2_head","hL":"Elite2_handL2","hR":"Elite2_handR1","legL":["Elite2_legL1","Elite2_legL2"],"legR":["Elite2_legR1","Elite2_legR2"],"bodyMax":113},{"name":"Elite3_Flip","body":"Elite3_body","head":"Elite3_head","hL":"Elite3_handL2","hR":"Elite3_handR","legL":["Elite3_legL1","Elite3_legL3"],"legR":["Elite3_legR1","Elite3_legR3"],"bodyMax":125},{"name":"zombie1","body":"jiangshi1_zombie_body1","head":"zombie_head","hL":"jiangshi1_zombie_handL1","hR":"jiangshi1_zombie_handR1","legL":["zombie_legL1","zombie_legL2"],"legR":["zombie_legR2","zombie_legR1"],"bodyMax":36},{"name":"zombie3","body":"jiangshi3_zombie_body1","head":"zombie_head","hL":"jiangshi3_zombie_handL1","hR":"jiangshi3_zombie_handR1","legL":["zombie_legL1","zombie_legL2"],"legR":["zombie_legR2","zombie_legR1"],"bodyMax":36}],"mika":{"f01":{"x":250,"y":374,"w":116,"h":132,"kind":"char","ax":75.58,"ay":57.0,"side":-1},"f02":{"x":125,"y":374,"w":123,"h":134,"kind":"char","ax":76.25,"ay":57.0,"side":-1},"f03":{"x":0,"y":512,"w":87,"h":130,"kind":"char","ax":46.0,"ay":57.0,"side":-1},"f04":{"x":116,"y":644,"w":112,"h":126,"kind":"char","ax":49.2,"ay":57.0,"side":1},"f05":{"x":89,"y":512,"w":116,"h":129,"kind":"char","ax":48.72,"ay":57.0,"side":1},"f06":{"x":368,"y":374,"w":118,"h":132,"kind":"char","ax":48.48,"ay":57.0,"side":1},"f07":{"x":207,"y":512,"w":115,"h":129,"kind":"char","ax":48.55,"ay":57.0,"side":1},"f08":{"x":324,"y":512,"w":111,"h":127,"kind":"char","ax":47.52,"ay":57.0,"side":1},"f09":{"x":0,"y":374,"w":123,"h":136,"kind":"char","ax":77.21,"ay":57.0,"side":-1},"f10":{"x":0,"y":773,"w":98,"h":121,"kind":"char","ax":57.33,"ay":57.0,"side":-1},"f11":{"x":100,"y":773,"w":83,"h":119,"kind":"char","ax":43.4,"ay":57.0,"side":-1},"f12":{"x":221,"y":0,"w":175,"h":137,"kind":"char","ax":41.95,"ay":57.0,"side":1},"f13":{"x":0,"y":0,"w":219,"h":372,"kind":"vfx","ax":109.5,"ay":186.0,"side":1},"f14":{"x":185,"y":773,"w":140,"h":119,"kind":"char","ax":32.73,"ay":57.0,"side":1},"f15":{"x":325,"y":644,"w":108,"h":123,"kind":"char","ax":49.27,"ay":57.0,"side":1},"f16":{"x":327,"y":773,"w":111,"h":113,"kind":"char","ax":49.03,"ay":57.0,"side":1},"f17":{"x":230,"y":644,"w":93,"h":126,"kind":"char","ax":52.38,"ay":57.0,"side":-1},"f18":{"x":81,"y":896,"w":79,"h":82,"kind":"char","ax":37.91,"ay":57.0,"side":1},"f19":{"x":0,"y":896,"w":79,"h":109,"kind":"char","ax":37.7,"ay":57.0,"side":1},"f20":{"x":0,"y":644,"w":114,"h":127,"kind":"char","ax":46.5,"ay":57.0,"side":1}}};
+const ZI = new Image(), MI = new Image(), HI = new Image();
+ZI.src = 'assets/zombie_sheet.webp'; MI.src = 'assets/mika_sheet.webp'; HI.src = 'assets/hook_grip.webp';
+const SPR = PV.sprites, MODEL = Object.fromEntries(PV.models.map(m => [m.name, m]));
+const cv = $('arena'), cx = cv.getContext('2d');
+let AW = 0, AH = 0;
+function fitArena(){
+  // the canvas fills the panel (inset:0); its bitmap follows the real size of the panel
+  const d = window.devicePixelRatio || 1, w = cv.clientWidth, hh = cv.clientHeight;
+  if (!w || !hh) return;
+  if (w === AW && hh === AH && cv.width === Math.round(w*d)) return;
+  AW = w; AH = hh; cv.width = Math.round(AW * d); cv.height = Math.round(AH * d);
+  cx.setTransform(cv.width / AW, 0, 0, cv.height / AH, 0, 0);
+}
+window.addEventListener('resize', fitArena);
+// boxes and zombies, as fractions of the arena
+const CRATES = [[0.07,0.07,0.17],[0.70,0.06,0.18],[0.05,0.44,0.16],[0.76,0.44,0.14]];
+const ZOMBIES = [[0.28,0.30,'Elite1'],[0.80,0.24,'zombie1'],[0.66,0.46,'Elite2_Flip'],[0.20,0.46,'zombie3'],[0.50,0.10,'Elite3_Flip']];
+function part(key, s){ const m = SPR[key]; if (m) cx.drawImage(ZI, m.x, m.y, m.w, m.h, -m.w*s/2, -m.h*s/2, m.w*s, m.h*s); }
+function limb(keys, side, hx, hy, swing, s){
+  cx.save(); cx.translate(hx, hy); cx.rotate(swing*side);
+  const m1 = SPR[keys[0]]; if (m1){ cx.save(); cx.translate(0, m1.h*s/2); part(keys[0], s); cx.restore(); cx.translate(0, m1.h*s); }
+  cx.rotate(-swing*0.8*side); const m2 = SPR[keys[1]]; if (m2){ cx.translate(0, m2.h*s/2); part(keys[1], s); }
+  cx.restore();
+}
+function drawZombie(m, x, y, face, phase, s){
+  const B = SPR[m.body], bw = B.w*s, bh = B.h*s;
+  cx.save(); cx.translate(x, y); cx.rotate(face + Math.PI/2);
+  cx.fillStyle = 'rgba(0,0,0,.28)'; cx.beginPath(); cx.ellipse(0, 2, bw*0.7, bh*0.55, 0, 0, TAU); cx.fill();
+  const sw = Math.sin(phase)*0.55, hipY = bh*0.22;
+  limb(m.legL, -1, -bw*0.22, hipY, sw, s); limb(m.legR, 1, bw*0.22, hipY, sw, s);
+  for (const side of [-1, 1]){
+    const hk = side < 0 ? m.hL : m.hR, HM = SPR[hk]; if (!HM) continue;
+    cx.save(); cx.translate(side*bw*0.46, -bh*0.18); cx.rotate(side*0.42 + Math.sin(phase*0.5 + side)*0.06);
+    cx.translate(0, -HM.h*s*0.4); part(hk, s); cx.restore();
+  }
+  part(m.body, s);
+  const HD = SPR[m.head]; if (HD){ cx.save(); cx.translate(0, -bh/2 - HD.h*s/2 + 2*s); part(m.head, s); cx.restore(); }
+  cx.restore();
+}
+function drawArena(t){
+  cx.clearRect(0, 0, AW, AH);
+  // floor: planks and a faint grid
+  const g = cx.createLinearGradient(0, 0, AW, AH); g.addColorStop(0, '#1b1f18'); g.addColorStop(1, '#0f120d');
+  cx.fillStyle = g; cx.fillRect(0, 0, AW, AH);
+  cx.strokeStyle = 'rgba(255,255,255,.035)'; cx.lineWidth = 1;
+  for (let x = 0; x < AW; x += 34){ cx.beginPath(); cx.moveTo(x, 0); cx.lineTo(x, AH); cx.stroke(); }
+  for (let y = 0; y < AH; y += 34){ cx.beginPath(); cx.moveTo(0, y); cx.lineTo(AW, y); cx.stroke(); }
+  cx.strokeStyle = 'rgba(60,40,20,.45)'; cx.lineWidth = 2;
+  for (let y = 40; y < AH; y += 58){ cx.beginPath(); cx.moveTo(0, y); cx.lineTo(AW, y+6); cx.stroke(); }
+  // boxes: crate with a cross and a ring on the lid
+  for (const [fx, fy, fs] of CRATES){
+    const s = Math.min(AW, AH) * fs, x = fx*AW, y = fy*AH;
+    cx.fillStyle = 'rgba(0,0,0,.35)'; cx.fillRect(x+6, y+8, s, s);
+    cx.fillStyle = '#5a3b1f'; cx.fillRect(x, y, s, s);
+    cx.strokeStyle = '#7c5530'; cx.lineWidth = 3; cx.strokeRect(x+2, y+2, s-4, s-4);
+    cx.strokeStyle = '#3e2814'; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(x+6,y+6); cx.lineTo(x+s-6,y+s-6); cx.moveTo(x+s-6,y+6); cx.lineTo(x+6,y+s-6); cx.stroke();
+    cx.strokeStyle = 'rgba(230,220,200,.28)'; cx.lineWidth = 2; cx.beginPath(); cx.arc(x+s/2, y+s/2, s*0.2, 0, TAU); cx.stroke();
+  }
+  const mx = AW*0.5, my = AH*0.36;
+  // the cable and claw from Mikasa to the box on the upper right
+  const [bx, by, bs] = CRATES[1], tx = (bx + bs*0.5)*AW, ty = (by + bs*0.5)*AH;
+  cx.strokeStyle = 'rgba(245,250,255,.9)'; cx.lineWidth = 1.6; cx.beginPath(); cx.moveTo(mx, my-6); cx.quadraticCurveTo((mx+tx)/2, (my+ty)/2 + 10, tx, ty); cx.stroke();
+  const ang = Math.atan2(ty-my, tx-mx); cx.save(); cx.translate(tx, ty); cx.rotate(ang + Math.PI/2); cx.drawImage(HI, -12, -14, 24, 28); cx.restore();
+  // zombies: they turn toward Mikasa and shuffle
+  const s = 46 / 100;   // body about 46 px tall, like the game
+  for (const [fx, fy, name] of ZOMBIES){
+    const m = MODEL[name]; const k = s * 100 / m.bodyMax;
+    const x = fx*AW + Math.sin(t*0.9 + fx*6)*4, y = fy*AH + Math.cos(t*0.8 + fy*5)*4;
+    drawZombie(m, x, y, Math.atan2(my - y, mx - x), t*4.2 + fx*9, k);
+  }
+  // Mikasa: idle loop, a little bob
+  const frames = ['f20', 'f01'], fr = PV.mika[frames[Math.floor(t/0.9) % 2]], ms = 0.5;
+  cx.save(); cx.translate(mx, my + Math.sin(t*5)*1.2); cx.drawImage(MI, fr.x, fr.y, fr.w, fr.h, -fr.ax*ms, -fr.ay*ms, fr.w*ms, fr.h*ms); cx.restore();
+}
+let arenaRaf = 0;
+function arenaLoop(ts){
+  if (!$('v-play').classList.contains('on')) { arenaRaf = 0; return; }
+  fitArena(); drawArena(ts/1000); arenaRaf = requestAnimationFrame(arenaLoop);
+}
+function startArena(){ fitArena(); if (!arenaRaf) arenaRaf = requestAnimationFrame(arenaLoop); }
+
+// press start: straight into the open arena (no lobby, no matchmaking); solo practice if the server is not there
+function pid() { let p = localStorage.getItem('zw_pid'); if (!p) { p = Math.random().toString(36).slice(2, 12) + Date.now().toString(36); localStorage.setItem('zw_pid', p); } return p; }
+// a free host sleeps when nobody visits; the first request can take about 30 seconds to wake it
+function wakeServer(){ return fetch(API_BASE + '/health', { cache: 'no-store' }).then(r => r.ok).catch(() => false); }
+wakeServer();
+async function enterArena(){
+  const btn = document.querySelector('.cta'); const label = btn ? btn.querySelector('span') : null;
+  if (btn) btn.disabled = true;
+  if (label) label.textContent = 'กำลังเปิดเซิร์ฟเวอร์... (ครั้งแรกอาจใช้ราว 30 วินาที)';
+  try {
+    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 60000);
+    const r = await fetch(API_BASE + '/api/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pid: pid(), name: 'มิคาสะ ' + pid().slice(0, 4) }), signal: ctl.signal });
+    clearTimeout(to); const j = await r.json();
+    location.href = 'minigame.html?api=' + encodeURIComponent(API_BASE) + '&arena=' + encodeURIComponent(j.arena) + '&seed=' + j.seed + '&token=' + encodeURIComponent(j.token);
+  } catch (e) {
+    if (label) label.textContent = 'เซิร์ฟเวอร์ยังไม่ตอบ เล่นฝึกเดี่ยวแทน';
+    setTimeout(() => { location.href = 'minigame.html'; }, 900);
+  }
+}
+// the leaderboard
+let boardRetry = null;
+async function paintBoard(){
+  const msg = $('boardMsg'); msg.textContent = 'กำลังโหลด...';
+  try {
+    const r = await fetch(API_BASE + '/api/leaderboard?limit=50'); const j = await r.json();
+    msg.textContent = j.rows.length ? 'อัปเดตแล้ว · ' + j.rows.length + ' คน' : 'ยังไม่มีคะแนนที่ยืนยันแล้ว';
+    $('boardList').innerHTML = j.rows.map((x, i) => `<div class="brow"><div class="rk">${i+1}</div><div><div class="nm">${escapeHtml(x.name)}</div><div class="sub">ด่าน ${x.wave} · ซอมบี้ ${x.kills}</div></div><div class="sc">${x.score}</div></div>`).join('');
+  } catch (e) {
+    msg.textContent = 'เซิร์ฟเวอร์กำลังตื่น ลองใหม่ในราว 30 วินาที';
+    $('boardList').innerHTML = '';
+    if (!boardRetry) boardRetry = setTimeout(() => { boardRetry = null; if ($('v-board').classList.contains('on')) paintBoard(); }, 15000);
+  }
+}
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+$('boardReload').addEventListener('click', paintBoard);
+
+// first paint
+paintPlay(); paintHeader(); startArena();
+</script>
+</body>
+</html>

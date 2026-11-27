@@ -1,0 +1,20 @@
+# Render free web service: the whole game (front page, game, leaderboard API) runs from this one service.
+# Free plan: sleeps after about 15 minutes without visitors; the first visit wakes it (about 30 seconds).
+# The free disk is erased on restart, so set STORE_URL (and STORE_KEY if needed) to keep the leaderboard.
+services:
+  - type: web
+    name: zombie-warehouse
+    runtime: node
+    plan: free
+    buildCommand: echo "no build step"
+    startCommand: node server/server.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: STATIC
+        value: "on"
+      - key: STORE_URL
+        sync: false
+      - key: STORE_KEY
+        sync: false
