@@ -23,6 +23,14 @@
   #bSwing{right:22px;border-color:var(--orange)}
   #bHook{right:118px}
   #leave{left:12px;bottom:12px}
+  @media (max-width: 600px) {
+    #me{min-width:0;width:150px;font-size:12px}
+    #board{min-width:0;width:140px;font-size:12px;right:8px;top:auto;bottom:118px}
+    #board div{gap:6px}
+    #help{display:none}
+    .ab{width:76px;height:76px;font-size:14px;bottom:20px}
+    #bSwing{right:16px} #bHook{right:104px}
+  }
 </style>
 </head>
 <body>
@@ -37,7 +45,8 @@
 <script>
 // ---- the same sprite data as the single-player game (copied from minigame.html)
 const MIKA = {"frames":{"f01":{"x":250,"y":374,"w":116,"h":132,"kind":"char","ax":75.58,"ay":57.0,"side":-1},"f02":{"x":125,"y":374,"w":123,"h":134,"kind":"char","ax":76.25,"ay":57.0,"side":-1},"f03":{"x":0,"y":512,"w":87,"h":130,"kind":"char","ax":46.0,"ay":57.0,"side":-1},"f04":{"x":116,"y":644,"w":112,"h":126,"kind":"char","ax":49.2,"ay":57.0,"side":1},"f05":{"x":89,"y":512,"w":116,"h":129,"kind":"char","ax":48.72,"ay":57.0,"side":1},"f06":{"x":368,"y":374,"w":118,"h":132,"kind":"char","ax":48.48,"ay":57.0,"side":1},"f07":{"x":207,"y":512,"w":115,"h":129,"kind":"char","ax":48.55,"ay":57.0,"side":1},"f08":{"x":324,"y":512,"w":111,"h":127,"kind":"char","ax":47.52,"ay":57.0,"side":1},"f09":{"x":0,"y":374,"w":123,"h":136,"kind":"char","ax":77.21,"ay":57.0,"side":-1},"f10":{"x":0,"y":773,"w":98,"h":121,"kind":"char","ax":57.33,"ay":57.0,"side":-1},"f11":{"x":100,"y":773,"w":83,"h":119,"kind":"char","ax":43.4,"ay":57.0,"side":-1},"f12":{"x":221,"y":0,"w":175,"h":137,"kind":"char","ax":41.95,"ay":57.0,"side":1},"f13":{"x":0,"y":0,"w":219,"h":372,"kind":"vfx","ax":109.5,"ay":186.0,"side":1},"f14":{"x":185,"y":773,"w":140,"h":119,"kind":"char","ax":32.73,"ay":57.0,"side":1},"f15":{"x":325,"y":644,"w":108,"h":123,"kind":"char","ax":49.27,"ay":57.0,"side":1},"f16":{"x":327,"y":773,"w":111,"h":113,"kind":"char","ax":49.03,"ay":57.0,"side":1},"f17":{"x":230,"y":644,"w":93,"h":126,"kind":"char","ax":52.38,"ay":57.0,"side":-1},"f18":{"x":81,"y":896,"w":79,"h":82,"kind":"char","ax":37.91,"ay":57.0,"side":1},"f19":{"x":0,"y":896,"w":79,"h":109,"kind":"char","ax":37.7,"ay":57.0,"side":1},"f20":{"x":0,"y":644,"w":114,"h":127,"kind":"char","ax":46.5,"ay":57.0,"side":1}}};
-const SPR = {"Elite1_body1": {"x": 205, "y": 0, "w": 64, "h": 100}, "Elite2_body": {"x": 121, "y": 0, "w": 82, "h": 113}, "Elite3_body": {"x": 65, "y": 0, "w": 54, "h": 125}, "huoche_monster_huoche_monster1_body": {"x": 0, "y": 129, "w": 36, "h": 70}, "ground_Dungeon_monster3_body_Red": {"x": 411, "y": 0, "w": 70, "h": 74}, "huoche_monster_huoche_Elite2_body": {"x": 0, "y": 0, "w": 63, "h": 127}, "huoche_monster_huoche_monster2_bodyup": {"x": 387, "y": 129, "w": 35, "h": 54}, "jiangshi1_zombie_body1": {"x": 53, "y": 296, "w": 27, "h": 36}, "jiangshi5_zombie_body1": {"x": 244, "y": 296, "w": 27, "h": 34}, "jiangshi3_zombie_body1": {"x": 82, "y": 296, "w": 27, "h": 36}, "jiangshi4_zombie_body1": {"x": 273, "y": 296, "w": 27, "h": 34}, "jiangshi7_zombie_body1": {"x": 302, "y": 296, "w": 27, "h": 34}};
+const SP = {"huoche_monster_huoche_Elite2_body":{"x":0,"y":0,"w":63,"h":127},"Elite3_body":{"x":65,"y":0,"w":54,"h":125},"Elite2_body":{"x":121,"y":0,"w":82,"h":113},"Elite1_body1":{"x":205,"y":0,"w":64,"h":100},"Elite1_handR2":{"x":271,"y":0,"w":31,"h":77},"huoche_monster_huoche_Elite2_handL1":{"x":304,"y":0,"w":50,"h":75},"huoche_monster_huoche_Elite2_handR1":{"x":356,"y":0,"w":53,"h":75},"ground_Dungeon_monster3_body_Red":{"x":411,"y":0,"w":70,"h":74},"huoche_monster_huoche_monster1_body":{"x":0,"y":129,"w":36,"h":70},"Elite3_head":{"x":38,"y":129,"w":59,"h":66},"Elite1_handL2":{"x":99,"y":129,"w":46,"h":62},"huoche_monster_huoche_Elite2_legR1":{"x":147,"y":129,"w":29,"h":62},"Elite1_legR2":{"x":178,"y":129,"w":35,"h":59},"huoche_monster_js_chandL2":{"x":215,"y":129,"w":14,"h":58},"Elite2_legL1":{"x":231,"y":129,"w":42,"h":57},"huoche_monster_huoche_monster1_legR":{"x":275,"y":129,"w":14,"h":54},"huoche_monster_huoche_Elite2_footL":{"x":291,"y":129,"w":46,"h":54},"huoche_monster_huoche_Elite2_footR":{"x":339,"y":129,"w":46,"h":54},"huoche_monster_huoche_monster2_bodyup":{"x":387,"y":129,"w":35,"h":54},"Elite1_legL2":{"x":424,"y":129,"w":31,"h":53},"huoche_monster_huoche_monster1_handR":{"x":457,"y":129,"w":27,"h":52},"huoche_monster_js_chandR":{"x":486,"y":129,"w":18,"h":52},"ground_Dungeon_monster3_leg3":{"x":0,"y":201,"w":39,"h":50},"ground_Dungeon_monster3_leg4":{"x":41,"y":201,"w":39,"h":50},"Elite2_handL2":{"x":82,"y":201,"w":51,"h":49},"Elite2_legL2":{"x":135,"y":201,"w":35,"h":48},"huoche_monster_huoche_monster2_legR":{"x":172,"y":201,"w":17,"h":47},"zombie_legL1":{"x":191,"y":201,"w":36,"h":47},"Elite2_legR2":{"x":229,"y":201,"w":32,"h":46},"huoche_monster_huoche_monster2_legL":{"x":263,"y":201,"w":22,"h":45},"huoche_monster_huoche_monster1_handL":{"x":287,"y":201,"w":25,"h":44},"Elite1_head2":{"x":314,"y":201,"w":41,"h":42},"Elite1_legL1":{"x":357,"y":201,"w":38,"h":42},"huoche_monster_huoche_Elite2_legL2":{"x":397,"y":201,"w":58,"h":42},"jiangshi1_zombie_handR1":{"x":457,"y":201,"w":29,"h":41},"jiangshi5_zombie_handR1":{"x":0,"y":253,"w":29,"h":41},"jiangshi3_zombie_handR1":{"x":31,"y":253,"w":29,"h":41},"jiangshi4_zombie_handR1":{"x":62,"y":253,"w":29,"h":41},"jiangshi7_zombie_handR1":{"x":93,"y":253,"w":29,"h":41},"Elite2_handR1":{"x":124,"y":253,"w":66,"h":40},"Elite2_legR1":{"x":192,"y":253,"w":57,"h":40},"Elite2_head":{"x":251,"y":253,"w":40,"h":38},"huoche_monster_huoche_monster2_handRlittle":{"x":293,"y":253,"w":26,"h":38},"ground_Dungeon_monster3_leg1":{"x":321,"y":253,"w":43,"h":37},"ground_Dungeon_monster3_leg2":{"x":366,"y":253,"w":43,"h":37},"Elite1_legR1":{"x":411,"y":253,"w":73,"h":36},"Elite3_handR":{"x":0,"y":296,"w":51,"h":36},"jiangshi1_zombie_body1":{"x":53,"y":296,"w":27,"h":36},"jiangshi3_zombie_body1":{"x":82,"y":296,"w":27,"h":36},"jiangshi1_zombie_handL1":{"x":111,"y":296,"w":21,"h":35},"jiangshi5_zombie_handL1":{"x":134,"y":296,"w":21,"h":35},"jiangshi3_zombie_handL1":{"x":157,"y":296,"w":21,"h":35},"jiangshi4_zombie_handL1":{"x":180,"y":296,"w":21,"h":35},"jiangshi7_zombie_handL1":{"x":203,"y":296,"w":21,"h":35},"huoche_monster_huoche_monster2_handL":{"x":226,"y":296,"w":16,"h":34},"jiangshi5_zombie_body1":{"x":244,"y":296,"w":27,"h":34},"jiangshi4_zombie_body1":{"x":273,"y":296,"w":27,"h":34},"jiangshi7_zombie_body1":{"x":302,"y":296,"w":27,"h":34},"Elite3_handL2":{"x":331,"y":296,"w":23,"h":33},"huoche_monster_huoche_monster1_legL":{"x":356,"y":296,"w":13,"h":31},"zombie_legL2":{"x":371,"y":296,"w":12,"h":26},"zombie_legR2":{"x":385,"y":296,"w":19,"h":26},"jiangshi4_zombie_legL2":{"x":406,"y":296,"w":12,"h":26},"jiangshi4_zombie_legR2":{"x":420,"y":296,"w":19,"h":26},"jiangshi7_zombie_legL2":{"x":441,"y":296,"w":12,"h":26},"jiangshi7_zombie_legR2":{"x":455,"y":296,"w":19,"h":26},"Elite3_legR1":{"x":476,"y":296,"w":29,"h":25},"jiangshi4_zombie_legL1":{"x":0,"y":334,"w":16,"h":21},"jiangshi7_zombie_legL1":{"x":18,"y":334,"w":16,"h":21},"zombie_head":{"x":36,"y":334,"w":15,"h":19},"jiangshi7_zombie_head":{"x":53,"y":334,"w":15,"h":19},"Elite3_legL1":{"x":70,"y":334,"w":23,"h":17},"huoche_monster_huoche_monster2_footR":{"x":95,"y":334,"w":12,"h":17},"huoche_monster_huoche_monster2_footL":{"x":109,"y":334,"w":13,"h":15},"Elite3_legL3":{"x":124,"y":334,"w":23,"h":14},"zombie_legR1":{"x":149,"y":334,"w":28,"h":14},"jiangshi4_zombie_legR1":{"x":179,"y":334,"w":28,"h":14},"jiangshi7_zombie_legR1":{"x":209,"y":334,"w":28,"h":14},"Elite3_legR3":{"x":239,"y":334,"w":22,"h":12}};
+const ZMODELS = [{"name":"Elite1","body":"Elite1_body1","head":"Elite1_head2","hL":"Elite1_handL2","hR":"Elite1_handR2","legL":["Elite1_legL2","Elite1_legL1"],"legR":["Elite1_legR1","Elite1_legR2"],"bodyMax":100},{"name":"Elite2_Flip","body":"Elite2_body","head":"Elite2_head","hL":"Elite2_handL2","hR":"Elite2_handR1","legL":["Elite2_legL1","Elite2_legL2"],"legR":["Elite2_legR1","Elite2_legR2"],"bodyMax":113},{"name":"Elite3_Flip","body":"Elite3_body","head":"Elite3_head","hL":"Elite3_handL2","hR":"Elite3_handR","legL":["Elite3_legL1","Elite3_legL3"],"legR":["Elite3_legR1","Elite3_legR3"],"bodyMax":125},{"name":"ground_Dungeon_monster2_5","body":"huoche_monster_huoche_monster1_body","head":null,"hL":"huoche_monster_huoche_monster1_handL","hR":"huoche_monster_huoche_monster1_handR","legL":["huoche_monster_huoche_monster1_legL"],"legR":["huoche_monster_huoche_monster1_legR"],"bodyMax":70},{"name":"ground_Dungeon_monster3_1","body":"ground_Dungeon_monster3_body_Red","head":null,"hL":null,"hR":null,"legL":["ground_Dungeon_monster3_leg3","ground_Dungeon_monster3_leg1"],"legR":["ground_Dungeon_monster3_leg4","ground_Dungeon_monster3_leg2"],"bodyMax":74},{"name":"ground_Dungeon_monster3_2","body":"ground_Dungeon_monster3_body_Red","head":null,"hL":null,"hR":null,"legL":["ground_Dungeon_monster3_leg3","ground_Dungeon_monster3_leg1"],"legR":["ground_Dungeon_monster3_leg4","ground_Dungeon_monster3_leg2"],"bodyMax":74},{"name":"ground_Elite2_stop","body":"huoche_monster_huoche_Elite2_body","head":null,"hL":"huoche_monster_huoche_Elite2_handL1","hR":"huoche_monster_huoche_Elite2_handR1","legL":["huoche_monster_huoche_Elite2_footL","huoche_monster_huoche_Elite2_legL2"],"legR":["huoche_monster_huoche_Elite2_footR","huoche_monster_huoche_Elite2_legR1"],"bodyMax":127},{"name":"ground_zombie2","body":"huoche_monster_huoche_monster2_bodyup","head":null,"hL":"huoche_monster_huoche_monster2_handL","hR":"huoche_monster_huoche_monster2_handRlittle","legL":["huoche_monster_huoche_monster2_legL","huoche_monster_huoche_monster2_footL"],"legR":["huoche_monster_huoche_monster2_legR","huoche_monster_huoche_monster2_footR"],"bodyMax":54},{"name":"ground_zombie5","body":"huoche_monster_huoche_monster1_body","head":null,"hL":"huoche_monster_huoche_monster1_handL","hR":"huoche_monster_js_chandR","legL":["huoche_monster_huoche_monster1_legL"],"legR":["huoche_monster_huoche_monster1_legR"],"bodyMax":70},{"name":"ground_zombie5_stop","body":"huoche_monster_huoche_monster1_body","head":null,"hL":"huoche_monster_huoche_monster1_handL","hR":"huoche_monster_huoche_monster1_handR","legL":["huoche_monster_huoche_monster1_legL"],"legR":["huoche_monster_huoche_monster1_legR"],"bodyMax":70},{"name":"ground_zombie6","body":"huoche_monster_huoche_monster1_body","head":null,"hL":"huoche_monster_huoche_monster1_handL","hR":"huoche_monster_huoche_monster1_handR","legL":["huoche_monster_huoche_monster1_legL"],"legR":["huoche_monster_huoche_monster1_legR"],"bodyMax":70},{"name":"ground_zombie6_stop","body":"huoche_monster_huoche_monster1_body","head":null,"hL":"huoche_monster_js_chandL2","hR":"huoche_monster_js_chandR","legL":["huoche_monster_huoche_monster1_legL"],"legR":["huoche_monster_huoche_monster1_legR"],"bodyMax":70},{"name":"ground_zombie7","body":"huoche_monster_huoche_monster1_body","head":null,"hL":"huoche_monster_js_chandL2","hR":"huoche_monster_huoche_monster1_handR","legL":["huoche_monster_huoche_monster1_legL"],"legR":["huoche_monster_huoche_monster1_legR"],"bodyMax":70},{"name":"ground_zombie7_stop","body":"huoche_monster_huoche_monster1_body","head":null,"hL":"huoche_monster_js_chandL2","hR":"huoche_monster_huoche_monster1_handR","legL":["huoche_monster_huoche_monster1_legL"],"legR":["huoche_monster_huoche_monster1_legR"],"bodyMax":70},{"name":"zombie1","body":"jiangshi1_zombie_body1","head":"zombie_head","hL":"jiangshi1_zombie_handL1","hR":"jiangshi1_zombie_handR1","legL":["zombie_legL1","zombie_legL2"],"legR":["zombie_legR2","zombie_legR1"],"bodyMax":36},{"name":"zombie2_Flip","body":"jiangshi5_zombie_body1","head":"zombie_head","hL":"jiangshi5_zombie_handL1","hR":"jiangshi5_zombie_handR1","legL":["zombie_legL1","zombie_legL2"],"legR":["zombie_legR2","zombie_legR1"],"bodyMax":34},{"name":"zombie3","body":"jiangshi3_zombie_body1","head":"zombie_head","hL":"jiangshi3_zombie_handL1","hR":"jiangshi3_zombie_handR1","legL":["zombie_legL1","zombie_legL2"],"legR":["zombie_legR2","zombie_legR1"],"bodyMax":36},{"name":"zombie4_Flip","body":"jiangshi4_zombie_body1","head":"zombie_head","hL":"jiangshi4_zombie_handL1","hR":"jiangshi4_zombie_handR1","legL":["jiangshi4_zombie_legL1","jiangshi4_zombie_legL2"],"legR":["jiangshi4_zombie_legR2","jiangshi4_zombie_legR1"],"bodyMax":34},{"name":"zombie7","body":"jiangshi7_zombie_body1","head":"jiangshi7_zombie_head","hL":"jiangshi7_zombie_handL1","hR":"jiangshi7_zombie_handR1","legL":["jiangshi7_zombie_legL1","jiangshi7_zombie_legL2"],"legR":["jiangshi7_zombie_legR2","jiangshi7_zombie_legR1"],"bodyMax":34}];
 // the numbers the server uses, so the picture moves the same way on screen
 const RULE = { speed: 190, r: 13, cd: 0.45, range: 84, arc: Math.PI * 0.6, swingS: 0.25, hookCd: 0.3, hookRange: 560, hookCone: 0.42, gasFire: 12 };
 const TIER_TARGET = { basic: 40, ground: 46, elite: 60, heavy: 58 };   // the drawn height of each tier (single-player TIERS.target)
@@ -141,7 +150,19 @@ function hookTarget() {
 // buttons on the phone (and the mouse)
 const bSwing = document.getElementById('bSwing'), bHook = document.getElementById('bHook');
 bSwing.addEventListener('pointerdown', (e) => { e.preventDefault(); swing(); });
-bHook.addEventListener('pointerdown', (e) => { e.preventDefault(); hook(); });
+let hookHold = null;   // the hook button is held: its pointer, and the centre of the button to aim from
+bHook.addEventListener('pointerdown', (e) => {
+  e.preventDefault(); const r = bHook.getBoundingClientRect();
+  hookHold = { id: e.pointerId, cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
+  try { bHook.setPointerCapture(e.pointerId); } catch (err) {}
+});
+bHook.addEventListener('pointermove', (e) => {
+  if (!hookHold || e.pointerId !== hookHold.id) return;
+  const dx = e.clientX - hookHold.cx, dy = e.clientY - hookHold.cy;
+  if (Math.hypot(dx, dy) > 8) { aim = Math.atan2(dy, dx); aimFromMouse = performance.now(); }
+});
+const releaseHook = (e) => { if (hookHold && e.pointerId === hookHold.id) { hookHold = null; hook(); } };
+bHook.addEventListener('pointerup', releaseHook); bHook.addEventListener('pointercancel', releaseHook);
 cvs.addEventListener('contextmenu', (e) => { e.preventDefault(); aim = Math.atan2(e.clientY - H / 2, e.clientX - W / 2); aimFromMouse = performance.now(); hook(); });
 // the screen: left side drags a joystick (touch); a tap on the right swings; the mouse aims and swings
 cvs.addEventListener('pointerdown', (e) => {
@@ -169,6 +190,7 @@ async function sync() {
     const j = await r.json();
     if (!Array.isArray(j.players)) return;
     prev = snap; snap = j; snapT = performance.now(); meId = j.you; online = true; errorText = null;
+    for (const id of MON_VIEW.keys()) if (!j.mons.some(x => x.id === id)) MON_VIEW.delete(id);
     const mine = j.players.find(p => p.id === meId);
     if (mine) {
       if (!me) me = { x: mine.x, y: mine.y };
@@ -212,13 +234,43 @@ function frameFor(moving, swinging, hooked, t) {
   return pick(IDLE, 2, t);
 }
 const KINDS = ['Elite1_body1', 'jiangshi1_zombie_body1', 'Elite2_body'];
+const MON_VIEW = new Map();   // id -> the way each monster faces and its walking cycle
+function drawPart(key, s) { const m = SP[key]; if (!m || !zReady) return; ctx.drawImage(ZI, m.x, m.y, m.w, m.h, -m.w * s / 2, -m.h * s / 2, m.w * s, m.h * s); }
+function drawLimb(k1, k2, side, hx, hy, swing, s) {
+  ctx.save(); ctx.translate(hx, hy); ctx.rotate(swing * side);
+  const m1 = SP[k1];
+  if (m1) { ctx.save(); ctx.translate(0, m1.h * s / 2); drawPart(k1, s); ctx.restore(); }
+  if (m1 && k2 && SP[k2]) { ctx.translate(0, m1.h * s); ctx.rotate(-swing * 0.8 * side); const m2 = SP[k2]; ctx.translate(0, m2.h * s / 2); drawPart(k2, s); }
+  ctx.restore();
+}
+// a zombie drawn the way the single-player game draws it: body, head, two arms and two legs that swing as it walks
 function drawMonster(m, sx, sy) {
-  const R = world && world.roster ? world.roster[m.k] : null;      // [body, tier, bodyMax] from the room
-  const s = R ? SPR[R[0]] : null; if (!s || !zReady) return;
-  const k = R[2] ? TIER_TARGET[R[1]] / R[2] : 0.7;
-  ctx.save();
+  const P = ZMODELS[m.k]; if (!P || !zReady) return;
+  const B = SP[P.body]; if (!B) return;
+  const R = world && world.roster ? world.roster[m.k] : null;
+  const s = (R && R[2]) ? TIER_TARGET[R[1]] / R[2] : 0.7;              // the same size as the single-player game
+  let v = MON_VIEW.get(m.id);
+  if (!v) { v = { x: sx, y: sy, facing: Math.PI / 2, phase: Math.random() * 10 }; MON_VIEW.set(m.id, v); }
+  const dx = sx - v.x, dy = sy - v.y, moved = Math.hypot(dx, dy);
+  if (moved > 0.3) { v.facing = Math.atan2(dy, dx); v.phase += moved * 0.11; }
+  v.x = sx; v.y = sy;
+  const bw = B.w * s, bh = B.h * s;
+  ctx.save(); ctx.translate(sx, sy); ctx.rotate(v.facing + Math.PI / 2);
   if (m.f) ctx.filter = 'brightness(2.2)';
-  ctx.drawImage(ZI, s.x, s.y, s.w, s.h, sx - s.w * k / 2, sy - s.h * k * 0.8, s.w * k, s.h * k);
+  ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(0, 2, bw * 0.7, bh * 0.55, 0, 0, TAU); ctx.fill();
+  const sw = m.st ? 0 : Math.sin(v.phase) * 0.55, hipY = bh * 0.22;
+  drawLimb(P.legL[0], P.legL[1], -1, -bw * 0.22, hipY, sw, s);
+  drawLimb(P.legR[0], P.legR[1], 1, bw * 0.22, hipY, sw, s);
+  for (const side of [-1, 1]) {
+    const hk = side < 0 ? P.hL : P.hR, HM = SP[hk];
+    if (!HM) continue;
+    ctx.save(); ctx.translate(side * bw * 0.46, -bh * 0.18);
+    ctx.rotate(side * (m.st ? 0.12 : 0.42) + Math.sin(v.phase * 0.5 + side) * 0.06);
+    ctx.translate(0, -HM.h * s * 0.4); drawPart(hk, s); ctx.restore();
+  }
+  drawPart(P.body, s);
+  const HD = SP[P.head];
+  if (HD) { ctx.save(); ctx.translate(0, -bh / 2 - (HD.h * s) / 2 + 2 * s); drawPart(P.head, s); ctx.restore(); }
   ctx.restore();
 }
 function drawPlayer(p, sx, sy, swinging, moving, t, alpha, label) {
@@ -337,6 +389,11 @@ function draw(now) {
     ctx.save(); ctx.globalAlpha = 0.5; ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(joy.ox, joy.oy, 60, 0, TAU); ctx.fill();
     ctx.globalAlpha = 0.75; ctx.fillStyle = '#f2862b'; ctx.beginPath(); ctx.arc(joy.ox + clamp(joy.px - joy.ox, -60, 60), joy.oy + clamp(joy.py - joy.oy, -60, 60), 26, 0, TAU); ctx.fill();
     ctx.restore();
+  }
+  if (hookHold && me && !me.dead) {
+    const a = aimNow(), L = RULE.hookRange * 0.6;
+    ctx.save(); ctx.setLineDash([8, 7]); ctx.strokeStyle = 'rgba(245,250,255,.7)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(W / 2, H / 2); ctx.lineTo(W / 2 + Math.cos(a) * L, H / 2 + Math.sin(a) * L); ctx.stroke(); ctx.restore();
   }
   if (me && !me.dead) {
     ctx.save(); ctx.strokeStyle = cdLeft > 0 ? 'rgba(255,255,255,.12)' : 'rgba(242,134,43,.6)'; ctx.lineWidth = 2;

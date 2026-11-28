@@ -16,7 +16,7 @@ const SLASH_DMG = 2;               // one slash cuts for 2 (single-player damage
 const HOOK_RANGE = 560;            // single-player HOOK_RANGE
 const HOOK_SPEED = 2200;           // single-player hookSpd()
 const HOOK_HIT_R = 26;             // the claw catches an anchor this close to its point
-const HOOK_CONE = 0.42;            // radians either side of the aim a hook can catch
+const HOOK_CONE = 0.5;            // radians either side of the aim a hook can catch
 const HOOK_PULL = 430;             // px per second while pulled to the anchor
 const HOOK_ARRIVE = 30;            // close enough: let go
 const GAS_MAX = 300, GAS_FIRE = 12, GAS_HOLD = 16, GAS_REGEN = 22;   // single-player energy numbers
