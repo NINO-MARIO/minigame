@@ -149,7 +149,20 @@ function hookTarget() {
 }
 // buttons on the phone (and the mouse)
 const bSwing = document.getElementById('bSwing'), bHook = document.getElementById('bHook');
-bSwing.addEventListener('pointerdown', (e) => { e.preventDefault(); swing(); });
+let swingHold = null;   // the swing button is held: its pointer and the button's centre to aim from
+bSwing.addEventListener('pointerdown', (e) => {
+  e.preventDefault(); const r = bSwing.getBoundingClientRect();
+  swingHold = { id: e.pointerId, cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
+  try { bSwing.setPointerCapture(e.pointerId); } catch (err) {}
+  swing();
+});
+bSwing.addEventListener('pointermove', (e) => {
+  if (!swingHold || e.pointerId !== swingHold.id) return;
+  const dx = e.clientX - swingHold.cx, dy = e.clientY - swingHold.cy;
+  if (Math.hypot(dx, dy) > 8) { aim = Math.atan2(dy, dx); aimFromMouse = performance.now(); }
+});
+const endSwing = (e) => { if (swingHold && e.pointerId === swingHold.id) swingHold = null; };
+bSwing.addEventListener('pointerup', endSwing); bSwing.addEventListener('pointercancel', endSwing);
 let hookHold = null;   // the hook button is held: its pointer, and the centre of the button to aim from
 bHook.addEventListener('pointerdown', (e) => {
   e.preventDefault(); const r = bHook.getBoundingClientRect();
@@ -282,9 +295,16 @@ function drawPlayer(p, sx, sy, swinging, moving, t, alpha, label) {
   const txt = label === 'me' ? 'คุณ' : (p.name || '');
   ctx.strokeText(txt, sx, sy - 40); ctx.fillText(txt, sx, sy - 40); ctx.restore();
 }
-function drawSwing(x, y, aimA, alpha) {
-  ctx.save(); ctx.globalAlpha = alpha; ctx.strokeStyle = 'rgba(255,240,210,.85)'; ctx.lineWidth = 4; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.arc(x, y, RULE.range, aimA - RULE.arc / 2, aimA + RULE.arc / 2); ctx.stroke(); ctx.restore();
+const SWING_T0 = new Map();   // id -> when that player's current slash began
+// the slash: a blade sweeps across the arc in front of the body, then fades
+function drawSwing(x, y, aimA, prog, alpha) {
+  const k = clamp(prog, 0, 1), a0 = aimA - RULE.arc / 2 + RULE.arc * k * 0.6, a1 = a0 + RULE.arc * 0.4;
+  ctx.save(); ctx.globalAlpha = alpha * (1 - k * 0.6); ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(255,240,210,.35)'; ctx.lineWidth = 12;
+  ctx.beginPath(); ctx.arc(x, y, RULE.range, a0, a1); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,250,235,.95)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(x, y, RULE.range, a0, a1); ctx.stroke();
+  ctx.restore();
 }
 function drawClaw(x, y, pj, alpha) {
   ctx.save(); ctx.globalAlpha = alpha; ctx.strokeStyle = 'rgba(235,240,230,.6)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 5]);
@@ -366,7 +386,8 @@ function draw(now) {
       items.push({ y: q.y, fn: () => {
         if (q.hk) drawCable(q.x, q.y, q.hk, 0.8);
         else if (q.pj) drawClaw(q.x, q.y, q.pj, 0.8);
-        if (q.swing) drawSwing(q.x, q.y, q.aim, 0.6);
+        if (q.swing) { if (!SWING_T0.has(q.id)) SWING_T0.set(q.id, performance.now()); drawSwing(q.x, q.y, q.aim, (performance.now() - SWING_T0.get(q.id)) / (RULE.swingS * 1000), 0.9); }
+        else SWING_T0.delete(q.id);
         drawPlayer(q, q.x, q.y, !!q.swing, !!q.moving, now / 1000, 0.92, 'other');
       } });
     }
@@ -375,7 +396,7 @@ function draw(now) {
     items.push({ y: me.y, fn: () => {
       if (me.hk) drawCable(me.x, me.y, me.hk, 0.9);
       else if (me.pj) drawClaw(me.x, me.y, me.pj, 0.9);
-      if (swingLeft > 0 && !me.dead) drawSwing(me.x, me.y, aimNow(), 0.8);
+      if (swingLeft > 0 && !me.dead) drawSwing(me.x, me.y, aim, 1 - swingLeft / RULE.swingS, 1);
       if (!me.dead) drawPlayer(me, me.x, me.y, swingLeft > 0, moveVec().x || moveVec().y, now / 1000, 1, 'me');
       else drawPlayer(me, me.x, me.y, false, false, now / 1000, 0.35, 'me');
     } });
@@ -390,8 +411,8 @@ function draw(now) {
     ctx.globalAlpha = 0.75; ctx.fillStyle = '#f2862b'; ctx.beginPath(); ctx.arc(joy.ox + clamp(joy.px - joy.ox, -60, 60), joy.oy + clamp(joy.py - joy.oy, -60, 60), 26, 0, TAU); ctx.fill();
     ctx.restore();
   }
-  if (hookHold && me && !me.dead) {
-    const a = aimNow(), L = RULE.hookRange * 0.6;
+  if ((hookHold || swingHold) && me && !me.dead) {
+    const a = aimNow(), L = (hookHold ? RULE.hookRange * 0.6 : RULE.range * 1.4);
     ctx.save(); ctx.setLineDash([8, 7]); ctx.strokeStyle = 'rgba(245,250,255,.7)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(W / 2, H / 2); ctx.lineTo(W / 2 + Math.cos(a) * L, H / 2 + Math.sin(a) * L); ctx.stroke(); ctx.restore();
   }
