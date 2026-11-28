@@ -20,9 +20,7 @@ const HOOK_CONE = 0.5;            // radians either side of the aim a hook can c
 const HOOK_PULL = 430;             // px per second while pulled to the anchor
 const HOOK_ARRIVE = 30;            // close enough: let go
 const GAS_MAX = 300, GAS_FIRE = 12, GAS_HOLD = 16, GAS_REGEN = 22;   // single-player energy numbers
-const MON_MAX = 18;
-const SPAWN_EVERY = 1.1;           // seconds between new monsters
-const WAVE_S = 60;                 // a new wave every minute of the room, harder monsters come in
+// waves, as in the single-player game: wave n has 5 + 4n monsters, they come one by one, and a cleared wave pays a bonus
 const IDLE_S = 0.5;                // no input for this long: stand still
 const SAFE_SPAWN = 320;            // monsters do not appear this close to a player
 const LEAVE_MS = 8000;             // no request for this long (real time): the player has left the room
@@ -127,7 +125,9 @@ class Room {
     this.players = {};               // token -> player
     this.records = {};               // token -> score and kills, kept if the player leaves and comes back
     this.mons = [];
-    this.nextId = 1; this.spawnT = 0;
+    this.nextId = 1;
+    this.wave = 0; this.toSpawn = 0; this.spawnT = 0; this.banner = 0; this.nextWaveT = 0.1; this.waveDone = false;
+    this.spawnOff = false;           // tests only: no waves
   }
 
   // ---- time: the room moves only when someone asks for it (no timers, so it works while the host sleeps)
@@ -140,7 +140,6 @@ class Room {
   }
 
   alive() { return Object.values(this.players).filter(p => !p.dead); }
-  wave() { return 1 + Math.floor(this.t / WAVE_S); }
 
   // push a walker out of any tree, pillar or ruin it stands in
   pushOut(e, r) {
@@ -183,9 +182,29 @@ class Room {
       this.pushOut(p, PLAYER_R);
       if (mx) p.face = mx > 0 ? 1 : -1;
     }
-    this.spawnT -= dt;
-    if (this.spawnT <= 0 && this.mons.length < MON_MAX && this.alive().length) { this.spawnT = SPAWN_EVERY; this.spawn(); }
+    if (!this.spawnOff) this.stepWaves(dt);
     for (const m of this.mons) this.stepMonster(m, dt);
+  }
+
+  // the wave flow of the single-player game: a banner, the monsters one by one, the clear bonus, a short rest
+  stepWaves(dt) {
+    if (this.wave === 0 && Object.keys(this.players).length) this.startWave();
+    if (this.wave === 0) return;
+    if (this.banner > 0) { this.banner = Math.max(0, this.banner - dt); return; }
+    if (this.toSpawn > 0) {
+      this.spawnT -= dt;
+      if (this.spawnT <= 0) { this.spawn(); this.toSpawn--; this.spawnT = Math.max(0.35, 1.5 - this.wave * 0.09) * (0.7 + this.rng() * 0.5); }
+    } else if (!this.waveDone && this.mons.length === 0) {
+      this.waveDone = true; this.nextWaveT = 2.5;
+      for (const p of Object.values(this.players)) if (!p.dead) p.score += 40 + this.wave * 10;   // the bonus for the people still standing
+    } else if (this.waveDone) {
+      this.nextWaveT -= dt;
+      if (this.nextWaveT <= 0) this.startWave();
+    }
+  }
+
+  startWave() {
+    this.wave++; this.toSpawn = 5 + this.wave * 4; this.spawnT = 0.6; this.banner = 2.2; this.waveDone = false;
   }
 
   stepMonster(m, dt) {
@@ -203,15 +222,18 @@ class Room {
     if (touching && m.cd <= 0 && target.hook === null) { this.hurt(target, T.dmg); m.cd = T.cd; }
   }
 
+  // a monster comes in on a ring around one of the players, 470 to 560 px away, as in the single-player game
   spawn() {
-    let x = 0, y = 0;
-    for (let i = 0; i < 10; i++) {
-      x = 60 + this.rng() * (WORLD.w - 120); y = 60 + this.rng() * (WORLD.h - 120);
-      const near = this.alive().some(p => Math.hypot(p.x - x, p.y - y) < SAFE_SPAWN);
-      const blocked = this.solids.some(s => Math.hypot(s.x - x, s.y - y) < s.r + 25);
-      if (!near && !blocked) break;
+    const alive = this.alive();
+    if (!alive.length) return;
+    let x = 0, y = 0, ok = false;
+    for (let i = 0; i < 10 && !ok; i++) {
+      const p = alive[Math.floor(this.rng() * alive.length)];
+      const a = this.rng() * Math.PI * 2, d = 470 + this.rng() * 90;
+      x = clamp(p.x + Math.cos(a) * d, 40, WORLD.w - 40); y = clamp(p.y + Math.sin(a) * d, 40, WORLD.h - 40);
+      ok = !this.solids.some(s => Math.hypot(s.x - x, s.y - y) < s.r + 25);
     }
-    const k = this.pickKind(this.wave());
+    const k = this.pickKind(this.wave);
     const tier = ROSTER[k].tier, T = TIERS[tier];
     this.mons.push({ id: this.nextId++, x, y, k, tier, r: T.r, hp: T.hp, flashT: 0, cd: 0.3, stun: 0, parryCD: 0, kx: 0, ky: 0 });
   }
@@ -324,7 +346,7 @@ class Room {
   // what everyone in the room sees right now
   snapshot() {
     return {
-      t: +this.t.toFixed(2), wave: this.wave(),
+      t: +this.t.toFixed(2), wave: this.wave, left: this.mons.length + this.toSpawn, banner: this.banner > 0 ? 1 : 0,
       players: Object.entries(this.players).map(([tok, p]) => ({
         id: this.idOf(tok), name: String(p.name).slice(0, 20), x: round(p.x), y: round(p.y),
         hp: round(p.hp), gas: round(p.gas), score: p.score, kills: p.kills, dead: p.dead, rt: p.dead ? Math.ceil(p.respawnT) : 0,

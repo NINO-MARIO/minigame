@@ -460,7 +460,7 @@ function hud() {
     document.getElementById('kTxt').textContent = me.kills ?? 0;
   }
   if (snap) {
-    document.getElementById('roomName').textContent = 'สนาม ' + ARENA + ' · ' + snap.players.length + ' คน · มอน ' + snap.mons.length;
+    document.getElementById('roomName').textContent = 'สนาม ' + ARENA + ' · ด่าน ' + snap.wave + ' · เหลือ ' + snap.left + ' ตัว · ' + snap.players.length + ' คน';
     const top = snap.players.slice().sort((a, b) => b.score - a.score).slice(0, 10);
     document.getElementById('boardList').innerHTML = top.map(p => `<div><span>${p.id === meId ? '▶ ' : ''}${esc(p.name)}${p.dead ? ' (ตาย)' : ''}</span><span>${p.score}</span></div>`).join('');
   }
