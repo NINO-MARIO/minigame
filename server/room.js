@@ -4,7 +4,7 @@
 // The monster roster, tiers, parry chances and hook energy are copied from the single-player game (minigame.html).
 const WORLD = { w: 2400, h: 1600 };
 const DT = 1 / 20;                 // server step: 20 times a second of game time
-const PLAYER_SPEED = 190;          // px per second
+const PLAYER_SPEED = 235;          // px per second (single-player SPEED)
 const PLAYER_R = 13;               // body radius (as in the single-player game)
 const PLAYER_HP = 100;
 const RESPAWN_S = 3;
@@ -17,8 +17,8 @@ const HOOK_RANGE = 560;            // single-player HOOK_RANGE
 const HOOK_SPEED = 2200;           // single-player hookSpd()
 const HOOK_HIT_R = 26;             // the claw catches an anchor this close to its point
 const HOOK_CONE = 0.5;            // radians either side of the aim a hook can catch
-const HOOK_PULL = 430;             // px per second while pulled to the anchor
-const HOOK_ARRIVE = 30;            // close enough: let go
+const POST_SOLID = 12;             // the collision radius of a pillar or ruin (single-player POST_SOLID)
+const HOOK_GLIDE = 1.0;            // after letting go, the body keeps its momentum for a second (single-player p.glide)
 const GAS_MAX = 300, GAS_FIRE = 12, GAS_HOLD = 16, GAS_REGEN = 22;   // single-player energy numbers
 // waves, as in the single-player game: wave n has 5 + 4n monsters, they come one by one, and a cleared wave pays a bonus
 const IDLE_S = 0.5;                // no input for this long: stand still
@@ -141,6 +141,13 @@ class Room {
 
   alive() { return Object.values(this.players).filter(p => !p.dead); }
 
+  // the point on an anchor the body holds on to, on the side it comes from (single-player reachPoint)
+  reachPoint(a, px, py) {
+    const dx = px - a.x, dy = py - a.y, d = Math.hypot(dx, dy) || 1;
+    const rr = POST_SOLID + PLAYER_R + 2;
+    return { x: a.x + (dx / d) * rr, y: a.y + (dy / d) * rr };
+  }
+
   // push a walker out of any tree, pillar or ruin it stands in
   pushOut(e, r) {
     for (const s of this.solids) {
@@ -168,23 +175,48 @@ class Room {
           const sx = p.proj.x - x0, sy = p.proj.y - y0, L2 = sx * sx + sy * sy || 1;
           const u = clamp(((tg.x - x0) * sx + (tg.y - y0) * sy) / L2, 0, 1);
           const cx = x0 + sx * u, cy = y0 + sy * u;
-          if (Math.hypot(tg.x - cx, tg.y - cy) <= HOOK_HIT_R) { p.hook = { x: tg.x, y: tg.y }; p.proj = null; }
+          if (Math.hypot(tg.x - cx, tg.y - cy) <= HOOK_HIT_R) { p.attach = { x: tg.x, y: tg.y, list: [tg], t: 0, rope: false, stillT: 0 }; p.glide = 0; p.proj = null; }
         }
         if (p.proj && p.proj.travel > HOOK_RANGE) p.proj = null;
       }
-      if (p.hook) {
-        // hooked: pulled to the anchor over the trees; the energy drains while held
+      if (p.attach) {
+        // hooked: pulled toward the anchor, faster the further away it is (single-player swing pull); let go when
+        // close, when held too long, when the energy is gone, or when stuck; the momentum goes with the body
+        const A = p.attach, a0 = A.list[0];
+        const reach = this.reachPoint(a0, p.x, p.y);
+        A.x = reach.x; A.y = reach.y;
+        const dx = A.x - p.x, dy = A.y - p.y, d = Math.hypot(dx, dy) || 1;
+        const still = Math.hypot(p.vx, p.vy) < 6 ? (A.stillT || 0) + dt : 0; A.stillT = still;
+        A.t += dt;
         p.gas = Math.max(0, p.gas - GAS_HOLD * dt);
-        const dx = p.hook.x - p.x, dy = p.hook.y - p.y, d = Math.hypot(dx, dy);
-        if (d <= HOOK_ARRIVE || p.gas <= 0) p.hook = null;
-        else { const s = Math.min(d, HOOK_PULL * dt); p.x += (dx / d) * s; p.y += (dy / d) * s; }
+        if (A.t > 4.0 || p.gas <= 0 || d < 30 || still > 0.4) this.release(p);
+        else {
+          const want = Math.min(860, 500 + d * 2.4);
+          const k = 1 - Math.exp(-dt * 11);
+          p.vx += ((dx / d) * want - p.vx) * k; p.vy += ((dy / d) * want - p.vy) * k;
+          p.x += p.vx * dt; p.y += p.vy * dt;
+          this.pushOut(p, PLAYER_R);
+        }
         p.x = clamp(p.x, 20, WORLD.w - 20); p.y = clamp(p.y, 20, WORLD.h - 20);
         continue;
       }
-      if (!p.proj) p.gas = Math.min(GAS_MAX, p.gas + GAS_REGEN * dt);
+      if (p.glide > 0) {
+        // weightless after a hook: barely any drag, the momentum carries the body
+        p.glide -= dt;
+        const f = Math.exp(-dt * 0.9);
+        p.vx *= f; p.vy *= f;
+        p.x += p.vx * dt; p.y += p.vy * dt;
+        p.x = clamp(p.x, 20, WORLD.w - 20); p.y = clamp(p.y, 20, WORLD.h - 20);
+        this.pushOut(p, PLAYER_R);
+        continue;
+      }
       const idle = this.t - p.inputT > IDLE_S;
       const mx = idle ? 0 : p.mx, my = idle ? 0 : p.my;
-      p.x += mx * PLAYER_SPEED * dt; p.y += my * PLAYER_SPEED * dt;
+      // the single-player feel: slow to get going, slides a little when the stick is let go
+      const hasInput = Math.abs(mx) + Math.abs(my) > 0.05;
+      const kv = 1 - Math.exp(-dt * (hasInput ? 6.5 : 4.2));
+      p.vx += (mx * PLAYER_SPEED - p.vx) * kv; p.vy += (my * PLAYER_SPEED - p.vy) * kv;
+      p.x += p.vx * dt; p.y += p.vy * dt;
       p.x = clamp(p.x, 20, WORLD.w - 20); p.y = clamp(p.y, 20, WORLD.h - 20);
       this.pushOut(p, PLAYER_R);
       if (mx) p.face = mx > 0 ? 1 : -1;
@@ -226,10 +258,13 @@ class Room {
     const dx = target.x - m.x, dy = target.y - m.y, d = Math.hypot(dx, dy) || 1;
     const touching = d < PLAYER_R + m.r + 3;
     if (!touching) { m.x += (dx / d) * T.speed * dt; m.y += (dy / d) * T.speed * dt; this.pushOut(m, m.r); }
-    if (touching && m.cd <= 0 && target.hook === null) { this.hurt(target, T.dmg); m.cd = T.cd; }
+    if (touching && m.cd <= 0 && !target.attach) { this.hurt(target, T.dmg); m.cd = T.cd; }
   }
 
   // a monster comes in on a ring around one of the players, 470 to 560 px away, as in the single-player game
+  // let go of the anchor, keeping the momentum (the body glides on)
+  release(p) { p.attach = null; p.glide = HOOK_GLIDE; }
+
   spawn() {
     const alive = this.alive();
     if (!alive.length) return;
@@ -256,12 +291,12 @@ class Room {
 
   hurt(p, dmg) {
     p.hp -= dmg;
-    if (p.hp <= 0) { p.hp = 0; p.dead = true; p.hook = null; p.proj = null; p.respawnT = RESPAWN_S; p.deaths++; }
+    if (p.hp <= 0) { p.hp = 0; p.dead = true; p.attach = null; p.glide = 0; p.proj = null; p.respawnT = RESPAWN_S; p.deaths++; }
   }
 
   respawn(p) {
     const spot = this.spawnPoint();
-    Object.assign(p, { x: spot.x, y: spot.y, hp: PLAYER_HP, dead: false, respawnT: 0, mx: 0, my: 0, hook: null, proj: null, gas: GAS_MAX });
+    Object.assign(p, { x: spot.x, y: spot.y, hp: PLAYER_HP, dead: false, respawnT: 0, mx: 0, my: 0, attach: null, glide: 0, vx: 0, vy: 0, proj: null, gas: GAS_MAX });
   }
 
   // a clear spot, as far as possible from the living players
@@ -282,7 +317,7 @@ class Room {
     const spot = this.spawnPoint(), rec = this.records[token] || { score: 0, kills: 0, deaths: 0 };
     this.players[token] = { name, x: spot.x, y: spot.y, hp: PLAYER_HP, score: rec.score, kills: rec.kills, deaths: rec.deaths,
       dead: false, respawnT: 0, mx: 0, my: 0, inputT: this.t, seenAt: this.wall, face: 1, aim: 0, cd: 0, swingT: 0, swingSeq: 0,
-      hook: null, proj: null, hookCd: 0, hookSeq: 0, gas: GAS_MAX };
+      attach: null, glide: 0, vx: 0, vy: 0, proj: null, hookCd: 0, hookSeq: 0, gas: GAS_MAX };
     return this.players[token];
   }
 
@@ -300,7 +335,7 @@ class Room {
   // one slash. A monster may parry it (no damage, it is stunned); otherwise it takes 2.
   attack(token, aim) {
     const p = this.players[token];
-    if (!p || p.dead || p.cd > 0 || p.hook || p.proj) return { hits: 0, kills: 0, parries: 0 };
+    if (!p || p.dead || p.cd > 0 || p.attach || p.proj) return { hits: 0, kills: 0, parries: 0 };
     p.cd = ATTACK_CD; p.swingT = SWING_S;
     let hits = 0, kills = 0, parries = 0;
     for (const m of this.mons.slice()) {
@@ -325,7 +360,7 @@ class Room {
   // a hook: the claw flies at the nearest pillar or ruin in front of the player (within the cone), and pulls the player to it
   hookShot(token, aim) {
     const p = this.players[token];
-    if (!p || p.dead || p.hook || p.proj || p.hookCd > 0) return false;
+    if (!p || p.dead || p.attach || p.proj || p.hookCd > 0) return false;
     if (p.gas < GAS_FIRE) return false;             // out of energy
     p.gas -= GAS_FIRE; p.hookCd = 0.3;
     // the anchor closest to the line the player aimed along (then the nearer one): what the player sees is what is caught
@@ -361,8 +396,8 @@ class Room {
         id: this.idOf(tok), name: String(p.name).slice(0, 20), x: round(p.x), y: round(p.y),
         hp: round(p.hp), gas: round(p.gas), score: p.score, kills: p.kills, dead: p.dead, rt: p.dead ? Math.ceil(p.respawnT) : 0,
         face: p.face, swing: p.swingT > 0 ? 1 : 0, aim: Math.round(p.aim * 100) / 100,
-        moving: (p.mx || p.my) && !p.dead && !p.hook ? 1 : 0,
-        hk: p.hook ? [round(p.hook.x), round(p.hook.y)] : null,
+        moving: (p.mx || p.my) && !p.dead && !p.attach ? 1 : 0,
+        hk: p.attach ? [round(p.attach.x), round(p.attach.y)] : null, vx: round(p.vx), vy: round(p.vy), gl: p.glide > 0 ? 1 : 0,
         pj: p.proj ? [round(p.proj.x), round(p.proj.y)] : null,
         hcd: Math.ceil(p.hookCd * 10) / 10,
       })),

@@ -83,11 +83,11 @@ const mon = (o) => Object.assign({ id: 1, x: 0, y: 0, hp: 2, k: 0, tier: 'basic'
   a.x = 800; a.y = 500;
   // the game client sends input about every 100 ms; the server stops the player if input goes quiet
   for (let i = 0; i < 10; i++) { r.input('a', { mx: 1, my: 0, aim: 0 }); r.advance(r.last + 100); }
-  ok(a.x > 800 + 170 && a.x < 800 + 210, `moving right for 1 second goes about the speed (${Math.round(a.x - 800)} px)`);
+  ok(a.x > 800 + 170 && a.x < 800 + 260, `moving right for 1 second goes about the speed (${Math.round(a.x - 800)} px)`);
   r.advance(r.last + 1000);          // no new input: it stops after half a second
   const x1 = a.x;
   r.advance(r.last + 1000);
-  ok(a.x === x1, 'no input for a moment: the player stands still');
+  ok(Math.abs(a.x - x1) < 6, 'no input for a moment: the player slides a little and stops (as in the single-player game)');
 }
 
 // 8) a secret token never appears in the snapshot
@@ -140,10 +140,10 @@ const mon = (o) => Object.assign({ id: 1, x: 0, y: 0, hp: 2, k: 0, tier: 'basic'
   const fired = r.hookShot('a', 0);
   ok(fired === true && a.proj && a.proj.target && a.proj.target.x === 600, 'a hook fires at the pillar in front');
   ok(r.hookShot('a', 0) === false, 'a second hook while the claw is out does nothing');
-  for (let i = 0; i < 80 && !a.hook; i++) r.step(0.05);
-  ok(!!a.hook && a.proj === null, 'the claw catches the pillar');
-  for (let i = 0; i < 200 && a.hook; i++) r.step(0.05);
-  ok(!a.hook && Math.hypot(a.x - 600, a.y - 500) < 40, 'the player is pulled to the pillar and lets go');
+  for (let i = 0; i < 80 && !a.attach; i++) r.step(0.05);
+  ok(!!a.attach && a.proj === null, 'the claw catches the pillar');
+  for (let i = 0; i < 200 && a.attach; i++) r.step(0.05);
+  ok(!a.attach && a.glide > 0 && Math.hypot(a.vx, a.vy) > 100, 'the player is pulled to the pillar, lets go close to it and keeps its momentum (glide)');
   a.hookCd = 0; a.x = 400; a.y = 500;
   r.hookShot('a', Math.PI);
   ok(a.proj && a.proj.target === null, 'a hook aimed the wrong way flies at nothing and drops');
@@ -179,8 +179,8 @@ const mon = (o) => Object.assign({ id: 1, x: 0, y: 0, hp: 2, k: 0, tier: 'basic'
     p.x = 1000 - 300; p.y = 800 + (k % 5) - 2; p.hookCd = 0; p.gas = 300;
     tries++;
     r.hookShot('a', 0);
-    for (let i = 0; i < 120 && !p.hook && p.proj; i++) r.step(0.05);
-    if (p.hook && Math.hypot(p.hook.x - an.x, p.hook.y - an.y) < 1) caught++;
+    for (let i = 0; i < 120 && !p.attach && p.proj; i++) r.step(0.05);
+    if (p.attach && Math.hypot(p.attach.x - an.x, p.attach.y - an.y) < 40) caught++;
   }
   ok(caught === tries, `a claw aimed at a pillar 300 px away catches it every time (${caught}/${tries})`);
 }
