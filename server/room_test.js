@@ -170,5 +170,20 @@ const mon = (o) => Object.assign({ id: 1, x: 0, y: 0, hp: 2, k: 0, tier: 'basic'
   ok(Math.hypot(m.x - 500, m.y - 500) >= 40 + MON.r - 0.5, 'a monster cannot walk through a tree');
 }
 
+// 15) the claw moves 110 px a step, so it must not fly over its pillar; aiming at a pillar catches it
+{
+  let caught = 0, tries = 0;
+  for (let k = 0; k < 40; k++) {
+    const r = new Room(3000 + k, 0, idOf); const p = r.join('a', 'A'); r.spawnOff = true; r.solids = [];
+    const an = { x: 1000, y: 800, h: 150, kind: 'pillar' }; r.anchors = [an];
+    p.x = 1000 - 300; p.y = 800 + (k % 5) - 2; p.hookCd = 0; p.gas = 300;
+    tries++;
+    r.hookShot('a', 0);
+    for (let i = 0; i < 120 && !p.hook && p.proj; i++) r.step(0.05);
+    if (p.hook && Math.hypot(p.hook.x - an.x, p.hook.y - an.y) < 1) caught++;
+  }
+  ok(caught === tries, `a claw aimed at a pillar 300 px away catches it every time (${caught}/${tries})`);
+}
+
 console.log(fails ? 'FAILED (room)' : 'ALL PASSED (room)');
 process.exit(fails ? 1 : 0);

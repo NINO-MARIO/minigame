@@ -160,10 +160,17 @@ class Room {
       p.cd = Math.max(0, p.cd - dt); p.swingT = Math.max(0, p.swingT - dt); p.hookCd = Math.max(0, p.hookCd - dt);
       // the claw in the air: flies to its anchor, or drops after its range
       if (p.proj) {
-        const s = HOOK_SPEED * dt; p.proj.x += p.proj.vx * s; p.proj.y += p.proj.vy * s; p.proj.travel += s;
+        // the claw is checked along the whole step it flies, so a fast claw cannot jump over its anchor
+        const s = HOOK_SPEED * dt, x0 = p.proj.x, y0 = p.proj.y;
+        p.proj.x += p.proj.vx * s; p.proj.y += p.proj.vy * s; p.proj.travel += s;
         const tg = p.proj.target;
-        if (tg && Math.hypot(tg.x - p.proj.x, tg.y - p.proj.y) <= HOOK_HIT_R) { p.hook = { x: tg.x, y: tg.y }; p.proj = null; }
-        else if (p.proj.travel > HOOK_RANGE) p.proj = null;
+        if (tg) {
+          const sx = p.proj.x - x0, sy = p.proj.y - y0, L2 = sx * sx + sy * sy || 1;
+          const u = clamp(((tg.x - x0) * sx + (tg.y - y0) * sy) / L2, 0, 1);
+          const cx = x0 + sx * u, cy = y0 + sy * u;
+          if (Math.hypot(tg.x - cx, tg.y - cy) <= HOOK_HIT_R) { p.hook = { x: tg.x, y: tg.y }; p.proj = null; }
+        }
+        if (p.proj && p.proj.travel > HOOK_RANGE) p.proj = null;
       }
       if (p.hook) {
         // hooked: pulled to the anchor over the trees; the energy drains while held
@@ -321,12 +328,15 @@ class Room {
     if (!p || p.dead || p.hook || p.proj || p.hookCd > 0) return false;
     if (p.gas < GAS_FIRE) return false;             // out of energy
     p.gas -= GAS_FIRE; p.hookCd = 0.3;
-    let best = null, bd = Infinity;
+    // the anchor closest to the line the player aimed along (then the nearer one): what the player sees is what is caught
+    let best = null, bs = Infinity;
     for (const a of this.anchors) {
       const dx = a.x - p.x, dy = a.y - p.y, d = Math.hypot(dx, dy);
       if (d > HOOK_RANGE || d < 30) continue;
-      if (angDiff(Math.atan2(dy, dx), aim) > HOOK_CONE) continue;
-      if (d < bd) { bd = d; best = a; }
+      const off = angDiff(Math.atan2(dy, dx), aim);
+      if (off > HOOK_CONE) continue;
+      const score = off + d * 0.00002;
+      if (score < bs) { bs = score; best = a; }
     }
     const dir = best ? Math.atan2(best.y - p.y, best.x - p.x) : aim;
     p.proj = { x: p.x, y: p.y, vx: Math.cos(dir), vy: Math.sin(dir), travel: 0, target: best };

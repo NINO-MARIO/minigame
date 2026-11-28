@@ -147,12 +147,14 @@ function aimNow() {
 // the pillar or ruin the hook would catch right now (for the highlight)
 function hookTarget() {
   if (!world || !me || me.dead || me.hooked) return null;
-  const a = aimNow(); let best = null, bd = Infinity;
+  const a = aimNow(); let best = null, bs = Infinity;
   for (const p of world.anchors) {
     const dx = p.x - me.x, dy = p.y - me.y, d = Math.hypot(dx, dy);
     if (d > RULE.hookRange || d < 30) continue;
-    if (angDiff(Math.atan2(dy, dx), a) > RULE.hookCone) continue;
-    if (d < bd) { bd = d; best = p; }
+    const off = angDiff(Math.atan2(dy, dx), a);
+    if (off > RULE.hookCone) continue;
+    const score = off + d * 0.00002;
+    if (score < bs) { bs = score; best = p; }
   }
   return best;
 }
