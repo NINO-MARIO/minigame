@@ -22,7 +22,7 @@
   .ab:active{transform:scale(.95)}
   #bSwing{right:22px;border-color:var(--orange)}
   #bHook{right:118px}
-  #leave{left:12px;bottom:12px}
+  #leave{left:50%;transform:translateX(-50%);top:10px;padding:6px 12px;font-size:12px}
   @media (max-width: 600px) {
     #me{min-width:0;width:150px;font-size:12px}
     #board{min-width:0;width:140px;font-size:12px;right:8px;top:auto;bottom:118px}
@@ -60,13 +60,15 @@ let me = null, meId = null, snap = null, prev = null, snapT = 0, online = false,
 let swingSeq = 0, hookSeq = 0, cdLeft = 0, swingLeft = 0, hookCdLeft = 0, face = 1, aim = 0, aimFromMouse = 0, hurtT = 0, lastHp = null;
 const keys = new Set(); let joy = { on: false, ox: 0, oy: 0, px: 0, py: 0 };
 const cvs = document.getElementById('c'), ctx = cvs.getContext('2d');
+const TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+const STICK = { x: 96, y: 0 };     // where the stick rests; set again on resize, bottom-left of the screen
 let W = 0, H = 0, DPR = 1;
 const MKI = new Image(); let mkReady = false; MKI.onload = () => { mkReady = true; }; MKI.src = 'assets/mika_sheet.webp';
 const ZI = new Image(); let zReady = false; ZI.onload = () => { zReady = true; }; ZI.src = 'assets/zombie_sheet.webp';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
 const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; return Math.abs(d); };
-function resize() { DPR = window.devicePixelRatio || 1; W = innerWidth; H = innerHeight; cvs.width = W * DPR; cvs.height = H * DPR; }
+function resize() { DPR = window.devicePixelRatio || 1; W = innerWidth; H = innerHeight; cvs.width = W * DPR; cvs.height = H * DPR; STICK.x = Math.max(80, Math.min(120, W * 0.2)); STICK.y = H - 110; }
 addEventListener('resize', resize); resize();
 
 // ---- the field: loaded once from the room
@@ -406,9 +408,15 @@ function draw(now) {
   ctx.restore();
 
   // the joystick on the phone, and the aim while hooking
-  if (joy.on) {
-    ctx.save(); ctx.globalAlpha = 0.5; ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(joy.ox, joy.oy, 60, 0, TAU); ctx.fill();
-    ctx.globalAlpha = 0.75; ctx.fillStyle = '#f2862b'; ctx.beginPath(); ctx.arc(joy.ox + clamp(joy.px - joy.ox, -60, 60), joy.oy + clamp(joy.py - joy.oy, -60, 60), 26, 0, TAU); ctx.fill();
+  if (TOUCH) {
+    // the stick is always shown: at rest at its place bottom-left, and where the thumb is while it is moving
+    const bx = joy.on ? joy.ox : STICK.x, by = joy.on ? joy.oy : STICK.y;
+    const kx = joy.on ? joy.px : STICK.x, ky = joy.on ? joy.py : STICK.y;
+    ctx.save();
+    ctx.globalAlpha = joy.on ? 0.55 : 0.35; ctx.fillStyle = '#1b1f17'; ctx.beginPath(); ctx.arc(bx, by, 62, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 0.5; ctx.strokeStyle = '#d9d2b8'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(bx, by, 62, 0, TAU); ctx.stroke();
+    ctx.globalAlpha = joy.on ? 0.9 : 0.6; ctx.fillStyle = '#f2862b'; ctx.beginPath();
+    ctx.arc(bx + clamp(kx - bx, -62, 62), by + clamp(ky - by, -62, 62), 26, 0, TAU); ctx.fill();
     ctx.restore();
   }
   if ((hookHold || swingHold) && me && !me.dead) {
