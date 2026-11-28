@@ -42,4 +42,18 @@ function replayRun(Z, seed, n, ev) {
   }
   return { score: G.score, wave: G.wave, kills: G.kills, steps: G.rec ? G.rec.n : 0 };
 }
-module.exports = { loadGame, replayRun };
+// the same loader, but returns the whole game context (for the solo oracle in solo_oracle.js)
+function loadGameContext(htmlPath) {
+  const html = fs.readFileSync(htmlPath, 'utf8');
+  const sc = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+  const els = {};
+  const sb = { console: { log() {} }, performance: { now: () => 0 }, Math, Image: class { set src(v) {} }, requestAnimationFrame: () => 0, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {} };
+  sb.window = { innerWidth: 800, innerHeight: 450, devicePixelRatio: 1, addEventListener() {}, location: { search: '' } };
+  sb.document = { getElementById(id) { if (!els[id]) els[id] = mkEl(id); return els[id]; }, addEventListener() {}, hidden: false, querySelectorAll() { return []; } };
+  vm.createContext(sb);
+  els.game = mkEl('game'); els.game.getContext = () => stub();
+  vm.runInContext(sc[0], sb); vm.runInContext(sc[1], sb);
+  return sb;
+}
+module.exports.loadGameContext = loadGameContext;
+module.exports = { loadGame, replayRun, loadGameContext };
