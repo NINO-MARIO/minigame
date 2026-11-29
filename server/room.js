@@ -18,6 +18,7 @@ const HOOK_SPEED = 2200;           // single-player hookSpd()
 const HOOK_HIT_R = 26;             // the claw catches an anchor this close to its point
 const HOOK_CONE = 0.5;            // radians either side of the aim a hook can catch
 const POST_SOLID = 12;             // the collision radius of a pillar or ruin (single-player POST_SOLID)
+const BOOST_CD = 0.3;              // seconds between boosts on the ground (single-player)
 const HOOK_GLIDE = 1.0;            // after letting go, the body keeps its momentum for a second (single-player p.glide)
 const GAS_MAX = 300, GAS_FIRE = 12, GAS_HOLD = 16, GAS_REGEN = 22;   // single-player energy numbers
 // waves, as in the single-player game: wave n has 5 + 4n monsters, they come one by one, and a cleared wave pays a bonus
@@ -143,6 +144,25 @@ class Room {
 
   alive() { return Object.values(this.players).filter(p => !p.dead); }
 
+  // the boost (X): on a hook or gliding it pushes along the flight (costs 40); on the ground it is a leap (costs 30)
+  tryBoost(token, mx, my) {
+    const p = this.players[token];
+    if (!p || p.dead || (p.boostCD || 0) > 0) return;
+    if (p.attach || p.glide > 0) {
+      if (p.gas < 40) return;
+      p.gas -= 40; p.boostCD = 0.35;
+      const sp = Math.hypot(p.vx, p.vy) || 1;
+      p.vx += (p.vx / sp) * 420; p.vy += (p.vy / sp) * 420;
+    } else {
+      if (p.gas < 30) return;
+      p.gas -= 30; p.boostCD = BOOST_CD;
+      let ux = mx || 0, uy = my || 0; const m = Math.hypot(ux, uy);
+      if (m < 0.2) { ux = p.face >= 0 ? 1 : -1; uy = 0; } else { ux /= m; uy /= m; }
+      p.vx = ux * 560; p.vy = uy * 560;
+      if (Math.abs(ux) > 0.3) p.face = ux >= 0 ? 1 : -1;
+    }
+  }
+
   // the swing button: on a rope, it lets go; on a hook, it starts the swing; otherwise the next hook swings
   trySwing(token) {
     const p = this.players[token];
@@ -175,7 +195,7 @@ class Room {
     for (const [tok, p] of Object.entries(this.players)) {
       if (this.wall - p.seenAt > LEAVE_MS) { this.records[tok] = { score: p.score, kills: p.kills, deaths: p.deaths }; delete this.players[tok]; continue; }
       if (p.dead) { p.respawnT -= dt; if (p.respawnT <= 0) this.respawn(p); continue; }
-      p.cd = Math.max(0, p.cd - dt); p.swingT = Math.max(0, p.swingT - dt); p.hookCd = Math.max(0, p.hookCd - dt); p.swQ = Math.max(0, (p.swQ || 0) - dt);
+      p.cd = Math.max(0, p.cd - dt); p.swingT = Math.max(0, p.swingT - dt); p.hookCd = Math.max(0, p.hookCd - dt); p.swQ = Math.max(0, (p.swQ || 0) - dt); p.boostCD = Math.max(0, (p.boostCD || 0) - dt);
       // the claw in the air: flies to its anchor, or drops after its range
       if (p.proj) {
         // the claw is checked along the whole step it flies, so a fast claw cannot jump over its anchor
@@ -405,11 +425,11 @@ class Room {
     const spot = this.spawnPoint(), rec = this.records[token] || { score: 0, kills: 0, deaths: 0 };
     this.players[token] = { name, x: spot.x, y: spot.y, hp: PLAYER_HP, score: rec.score, kills: rec.kills, deaths: rec.deaths,
       dead: false, respawnT: 0, mx: 0, my: 0, inputT: this.t, seenAt: this.wall, face: 1, aim: 0, cd: 0, swingT: 0, swingSeq: 0,
-      attach: null, glide: 0, vx: 0, vy: 0, proj: null, hookCd: 0, hookSeq: 0, swSeq: 0, swQ: 0, gas: GAS_MAX };
+      attach: null, glide: 0, vx: 0, vy: 0, proj: null, hookCd: 0, hookSeq: 0, swSeq: 0, swQ: 0, boostSeq: 0, boostCD: 0, gas: GAS_MAX };
     return this.players[token];
   }
 
-  input(token, { mx, my, aim, swing, hook, sw }) {
+  input(token, { mx, my, aim, swing, hook, sw, boost }) {
     const p = this.players[token]; if (!p) return;
     let x = Number.isFinite(+mx) ? clamp(+mx, -1, 1) : 0, y = Number.isFinite(+my) ? clamp(+my, -1, 1) : 0;
     const len = Math.hypot(x, y); if (len > 1) { x /= len; y /= len; }
@@ -419,6 +439,7 @@ class Room {
     if (Number.isFinite(+swing) && +swing > p.swingSeq) { p.swingSeq = +swing; this.attack(token, p.aim); }
     if (Number.isFinite(+hook) && +hook > p.hookSeq) { p.hookSeq = +hook; this.hookShot(token, p.aim); }
     if (Number.isFinite(+sw) && +sw > p.swSeq) { p.swSeq = +sw; this.trySwing(token); }
+    if (Number.isFinite(+boost) && +boost > p.boostSeq) { p.boostSeq = +boost; this.tryBoost(token, p.mx, p.my); }
   }
 
   // one slash. A monster may parry it (no damage, it is stunned); otherwise it takes 2.

@@ -127,6 +127,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Space' && !e.repeat) swing();
   if (e.code === 'KeyE' && !e.repeat) ropeBtn();
   if ((e.code === 'KeyF' || e.code === 'KeyQ') && !e.repeat) hook();
+  if (e.code === 'KeyX' && !e.repeat) boostNow();
   if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -163,7 +164,9 @@ function hookTarget() {
 // buttons on the phone (and the mouse)
 const bSwing = document.getElementById('bSwing'), bHook = document.getElementById('bHook'), bRope = document.getElementById('bRope');
 let swSeq = 0;
-function ropeBtn() { swSeq++; }   // the swing button: on a hook it starts the swing, on a rope it lets go
+function ropeBtn() { swSeq++; }
+let boostSeq = 0;
+function boostNow() { boostSeq++; }   // the boost (X): a leap on the ground, a push along the flight on a hook   // the swing button: on a hook it starts the swing, on a rope it lets go
 bRope.addEventListener('pointerdown', (e) => { e.preventDefault(); ropeBtn(); });
 let swingHold = null;   // the swing button is held: its pointer and the button's centre to aim from
 bSwing.addEventListener('pointerdown', (e) => {
@@ -214,7 +217,7 @@ async function sync() {
   const mv = moveVec();
   try {
     const r = await fetch(API + '/api/room/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ arena: ARENA, token: TOKEN, mx: mv.x, my: mv.y, aim: aimNow(), swing: swingSeq, hook: hookSeq, sw: swSeq }) });
+      body: JSON.stringify({ arena: ARENA, token: TOKEN, mx: mv.x, my: mv.y, aim: aimNow(), swing: swingSeq, hook: hookSeq, sw: swSeq, boost: boostSeq }) });
     if (r.status === 403) { errorText = 'เข้าสนามนี้ไม่ได้แล้ว กลับไปเข้าใหม่จากหน้าแรก'; online = false; return; }
     const j = await r.json();
     if (!Array.isArray(j.players)) return;
