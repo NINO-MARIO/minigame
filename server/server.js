@@ -134,13 +134,25 @@ const server = http.createServer(async (req, res) => {
   try {
     if (req.method === 'POST' && url.pathname === '/api/join') {
       const body = await readBody(req).catch(() => ({}));
-      const A = openArena();
+      let A;
+      if (body.arena) {
+        // a room picked from the online list: it must still exist and have room
+        A = state.arenas[String(body.arena)];
+        if (!A) return send(res, 404, { ok: false, error: 'no such room' });
+        if (liveCount(A) >= CAPACITY) return send(res, 409, { ok: false, error: 'room full' });
+      } else A = openArena();
       const token = crypto.randomBytes(12).toString('hex');
       const name = String(body.name || 'ผู้รอดชีวิต').slice(0, 20);
       const pid = String(body.pid || token.slice(0, 12)).slice(0, 40);
       state.tokens[token] = { arena: A.id, name, pid };
       A.players[token] = { name, seen: Date.now(), x: 0, y: 0, hp: 100, wave: 0, kills: 0, score: 0 };
       return send(res, 200, { arena: A.id, seed: A.seed, token, name, players: Object.keys(A.players).length });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/arenas') {
+      // the rooms with players in them right now, the fullest first, with the number playing
+      const rooms = Object.values(state.arenas).map(A => ({ arena: A.id, seed: A.seed, players: liveCount(A), capacity: CAPACITY }))
+        .filter(r => r.players > 0).sort((a, b) => b.players - a.players).slice(0, 30);
+      return send(res, 200, { rooms, total: rooms.reduce((n, r) => n + r.players, 0) });
     }
     if (req.method === 'POST' && url.pathname === '/api/mission/sync') {
       // the shared mission of this run's seed: report your body, get the zombies and your numbers back

@@ -32,6 +32,18 @@
   .tags{display:flex;gap:18px;color:var(--mut);font-size:13px;margin-bottom:22px}
   .cta{display:flex;justify-content:space-between;align-items:center;width:100%;background:var(--orange);color:#15110b;border:0;padding:17px 20px;font-size:17px;font-weight:700;clip-path:polygon(0 0,100% 0,100% 80%,94% 100%,0 100%)}
   .cta:hover{filter:brightness(1.07)}
+  .cta-online{display:flex;justify-content:space-between;align-items:center;width:100%;margin-top:10px;background:none;color:var(--txt);border:1px solid #6b7262;padding:13px 18px;font-size:15px;cursor:pointer}
+  .room-panel{margin-top:10px;border:1px solid #33402c;background:#12160f;padding:12px}
+  .room-panel[hidden]{display:none}
+  .room-head{display:flex;justify-content:space-between;color:var(--mut);font-size:13px;margin-bottom:8px}
+  .room-table{width:100%;border-collapse:collapse;font-size:14px}
+  .room-table th{text-align:left;color:var(--mut);font-weight:600;font-size:12px;padding:6px 4px;border-bottom:1px solid #33402c}
+  .room-table td{padding:8px 4px;border-bottom:1px solid #222a1d}
+  .room-table td.n{font-variant-numeric:tabular-nums;color:#f4d2a6;font-weight:700}
+  .room-table button{background:var(--orange);color:#15110b;border:0;padding:6px 12px;font-weight:700;cursor:pointer}
+  .room-table button:disabled{background:#3a3f33;color:#8a8f80;cursor:not-allowed}
+  .room-msg{color:var(--mut);font-size:13px;margin:8px 0}
+  .room-refresh{background:none;border:1px solid #6b7262;color:var(--txt);padding:7px 14px;cursor:pointer}
   .sub{display:flex;justify-content:space-between;color:var(--mut);font-size:12px;margin-top:12px}
   .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:34px;border-top:1px solid var(--line);padding-top:26px}
   .stat{background:none;border:0;color:var(--txt);text-align:left;padding:0}
@@ -136,6 +148,13 @@
         <div class="tags"><span data-click="settings">🛡 เอาตัวรอดไม่จำกัดด่าน</span><span data-click="settings">⚔ ตะขอ + ตาบูต</span></div>
         <button class="cta" data-click="game"><span>⚔&nbsp;&nbsp;เริ่มภารกิจ</span><span>→</span></button>
         <div class="sub"><span>พร้อมเข้าสู่สนาม</span><span>SOLO · ENDLESS</span></div>
+        <button class="cta-online" id="onlineBtn"><span>🌐&nbsp;&nbsp;ออนไลน์</span><span id="onlineCount">ดูห้องที่มีคนอยู่</span></button>
+        <div class="room-panel" id="roomPanel" hidden>
+          <div class="room-head"><span>ห้องที่กำลังมีคนเล่น</span><span id="roomTotal"></span></div>
+          <table class="room-table"><thead><tr><th>ห้อง</th><th>seed</th><th>คนที่เล่นอยู่</th><th></th></tr></thead><tbody id="roomRows"></tbody></table>
+          <div class="room-msg" id="roomMsg"></div>
+          <button class="room-refresh" id="roomRefresh">รีเฟรช</button>
+        </div>
         <div class="stats">
           <button class="stat" data-click="survivor"><b id="stWave">0</b><small>ด่านสูงสุด</small></button>
           <button class="stat" data-click="survivor"><b id="stScore">0</b><small>คะแนนสูงสุด</small></button>
@@ -450,22 +469,47 @@ function pid() { let p = localStorage.getItem('zw_pid'); if (!p) { p = Math.rand
 // a free host sleeps when nobody visits; the first request can take about 30 seconds to wake it
 function wakeServer(){ return fetch(API_BASE + '/health', { cache: 'no-store' }).then(r => r.ok).catch(() => false); }
 wakeServer();
-async function enterArena(){
-  // press start: the open arena, then the game (solo practice if the server is not there)
-  const btn = document.querySelector('.cta'); const label = btn ? btn.querySelector('span') : null;
+async function enterArena(room){
+  // press start (or pick a room from the online list): join that room, or the open one, then open the game
+  const btn = room ? null : document.querySelector('.cta'); const label = btn ? btn.querySelector('span') : null;
   if (btn) btn.disabled = true;
   if (label) label.textContent = 'กำลังเปิดเซิร์ฟเวอร์... (ครั้งแรกอาจใช้ราว 30 วินาที)';
   try {
     const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 60000);
-    const r = await fetch(API_BASE + '/api/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pid: pid(), name: 'มิคาสะ ' + pid().slice(0, 4) }), signal: ctl.signal });
+    const body = { pid: pid(), name: 'มิคาสะ ' + pid().slice(0, 4) }; if (room) body.arena = room;
+    const r = await fetch(API_BASE + '/api/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal });
     clearTimeout(to); const j = await r.json();
-    if (!r.ok) throw new Error(j.error || 'join failed');
+    if (!r.ok) { const m = document.getElementById('roomMsg'); if (m) m.textContent = j.error === 'room full' ? 'ห้องนี้เต็มแล้ว ลองห้องอื่น' : 'ไม่พบห้องนี้แล้ว กดรีเฟรช'; if (btn) btn.disabled = false; return; }
     location.href = 'minigame.html?api=' + encodeURIComponent(API_BASE) + '&arena=' + encodeURIComponent(j.arena) + '&seed=' + j.seed + '&token=' + encodeURIComponent(j.token);
   } catch (e) {
+    if (room) { const m = document.getElementById('roomMsg'); if (m) m.textContent = 'เข้าห้องไม่ได้ ลองใหม่'; return; }
     if (label) label.textContent = 'เซิร์ฟเวอร์ยังไม่ตอบ เล่นฝึกเดี่ยวแทน';
     setTimeout(() => { location.href = 'minigame.html'; }, 900);
   }
 }
+// the online list: the rooms that have players right now, and how many are playing
+async function loadRooms(){
+  const rows = document.getElementById('roomRows'), msg = document.getElementById('roomMsg');
+  msg.textContent = 'กำลังโหลด...';
+  try {
+    const r = await fetch(API_BASE + '/api/arenas', { cache: 'no-store' }); const j = await r.json();
+    const rooms = j.rooms || [];
+    document.getElementById('roomTotal').textContent = 'กำลังเล่นอยู่ ' + (j.total || 0) + ' คน';
+    document.getElementById('onlineCount').textContent = (j.total || 0) + ' คนกำลังเล่น';
+    msg.textContent = rooms.length ? '' : 'ตอนนี้ยังไม่มีห้องที่มีคนเล่น กดเริ่มภารกิจเพื่อเปิดห้องใหม่';
+    rows.innerHTML = rooms.map(x => {
+      const full = x.players >= x.capacity;
+      return `<tr><td>สนาม ${escapeHtml(x.arena)}</td><td>${x.seed}</td><td class="n">${x.players}/${x.capacity}</td><td><button data-room="${escapeHtml(x.arena)}" ${full ? 'disabled' : ''}>${full ? 'เต็ม' : 'เข้า'}</button></td></tr>`;
+    }).join('');
+    rows.querySelectorAll('[data-room]').forEach(b => b.addEventListener('click', () => enterArena(b.dataset.room)));
+  } catch (e) { msg.textContent = 'เซิร์ฟเวอร์กำลังตื่น ลองใหม่ในราว 30 วินาที'; rows.innerHTML = ''; }
+}
+document.getElementById('onlineBtn').addEventListener('click', () => {
+  const panel = document.getElementById('roomPanel');
+  panel.hidden = !panel.hidden;
+  if (!panel.hidden) loadRooms();
+});
+document.getElementById('roomRefresh').addEventListener('click', loadRooms);
 
 // the leaderboard
 let boardRetry = null;
