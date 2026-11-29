@@ -2983,7 +2983,7 @@ function recordStep(I) {
   G.rec.n++;
 }
 // ?fps=1 in the address shows the frame rate and the time between frames, for checking on a phone
-const FPS_ON = /[?&]fps=1/.test(location.search);
+const FPS_ON = typeof location !== 'undefined' && /[?&]fps=1/.test(location.search);
 const fpsBox = { t0: 0, n: 0, el: null, worst: 0 };
 function fpsTick(now) {
   if (!FPS_ON) return;
