@@ -6,6 +6,7 @@ services:
     name: zombie-warehouse
     runtime: node
     plan: free
+    region: singapore          # the room is closest to Thailand here; if the free plan cannot use this region, pick the nearest one offered
     buildCommand: echo "no build step"
     startCommand: node server/server.js
     healthCheckPath: /health

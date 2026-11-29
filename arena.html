@@ -57,7 +57,7 @@ const TAU = Math.PI * 2;
 const Q = new URLSearchParams(location.search);
 const API = (Q.get('api') || '').replace(/\/$/, ''), ARENA = Q.get('arena'), TOKEN = Q.get('token');
 let world = null, groundTile = null, forestTile = null;
-let me = null, meId = null, snap = null, prev = null, snapT = 0, online = false, errorText = null;
+let me = null, meId = null, snap = null, prev = null, snapT = 0, online = false, errorText = null, ping = 0;
 let swingSeq = 0, hookSeq = 0, cdLeft = 0, swingLeft = 0, hookCdLeft = 0, face = 1, aim = 0, aimFromMouse = 0, hurtT = 0, lastHp = null;
 const keys = new Set(); let joy = { on: false, ox: 0, oy: 0, px: 0, py: 0 };
 const cvs = document.getElementById('c'), ctx = cvs.getContext('2d');
@@ -214,13 +214,14 @@ cvs.addEventListener('pointerup', endJoy); cvs.addEventListener('pointercancel',
 // ---- talking to the room: about 10 times a second
 async function sync() {
   if (!API || !ARENA || !TOKEN) { errorText = 'ลิงก์ไม่ครบ กลับไปเข้าสนามจากหน้าแรก'; return; }
-  const mv = moveVec();
+  const mv = moveVec(); const t0 = performance.now();
   try {
     const r = await fetch(API + '/api/room/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ arena: ARENA, token: TOKEN, mx: mv.x, my: mv.y, aim: aimNow(), swing: swingSeq, hook: hookSeq, sw: swSeq, boost: boostSeq }) });
     if (r.status === 403) { errorText = 'เข้าสนามนี้ไม่ได้แล้ว กลับไปเข้าใหม่จากหน้าแรก'; online = false; return; }
     const j = await r.json();
     if (!Array.isArray(j.players)) return;
+    const rtt = performance.now() - t0; ping = ping ? ping * 0.8 + rtt * 0.2 : rtt;     // the round trip to the room, smoothed
     prev = snap; snap = j; snapT = performance.now(); meId = j.you; online = true; errorText = null;
     for (const id of MON_VIEW.keys()) if (!j.mons.some(x => x.id === id)) MON_VIEW.delete(id);
     const mine = j.players.find(p => p.id === meId);
@@ -472,7 +473,7 @@ function hud() {
     document.getElementById('kTxt').textContent = me.kills ?? 0;
   }
   if (snap) {
-    document.getElementById('roomName').textContent = 'สนาม ' + ARENA + ' · ด่าน ' + snap.wave + ' · เหลือ ' + snap.left + ' ตัว · ' + snap.players.length + ' คน';
+    document.getElementById('roomName').textContent = 'สนาม ' + ARENA + ' · ด่าน ' + snap.wave + ' · เหลือ ' + snap.left + ' ตัว · ' + snap.players.length + ' คน · ping ' + Math.round(ping) + ' ms';
     const top = snap.players.slice().sort((a, b) => b.score - a.score).slice(0, 10);
     document.getElementById('boardList').innerHTML = top.map(p => `<div><span>${p.id === meId ? '▶ ' : ''}${esc(p.name)}${p.dead ? ' (ตาย)' : ''}</span><span>${p.score}</span></div>`).join('');
   }
