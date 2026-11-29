@@ -8,7 +8,7 @@ const { loadGameContext } = require('./replay.js');
 function exposeInternals(html) {
   const blocks = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
   const at = html.lastIndexOf('})();', blocks[1].index + blocks[1][0].length);
-  const hook = "window.__o = { G, ANCHORS, fireHook, updateStep, STEP, GAS_MAX, releaseHook, startGame };";
+  const hook = "window.__o = { G, ANCHORS, fireHook, updateStep, STEP, GAS_MAX, releaseHook, startGame, trySwing, TEST };";
   return html.slice(0, at) + hook + '\n' + html.slice(at);
 }
 function oracle(htmlPath) {
@@ -24,6 +24,20 @@ function oracle(htmlPath) {
   run('__o.startGame();');
   return {
     // one hook from the player at (x, y), aimed at (ax, ay), with one post placed at (px, py); returns the path
+    // the same, with the swing button pressed first (the next hook becomes a rope swing); stick held down
+    swingPath(x, y, px, py, frames = 240, stick = { mx: 0, my: 1 }) {
+      run(`__o.G.p.x = ${x}; __o.G.p.y = ${y}; __o.G.p.vx = 0; __o.G.p.vy = 0; __o.G.p.gas = __o.GAS_MAX; __o.G.p.attach = null; __o.G.hookProjs = [];`);
+      run(`__o.ANCHORS.length = 0; __o.ANCHORS.push({ x: ${px}, y: ${py}, r: 18, kind: 'post' });`);
+      run(`__o.G.zs = []; __o.G.wave = 1; __o.G.toSpawn = 0; __o.G.banner = 0; __o.G.mode = 'play';`);
+      run(`__o.G.swingQueued = { left: 5 }; __o.G.lastAim = ${Math.atan2(py - y, px - x)};`);
+      run(`__o.fireHook(Math.atan2(${py} - ${y}, ${px} - ${x}));`);
+      const path = [];
+      for (let i = 0; i < frames; i++) {
+        run(`__o.TEST.override = { mx: ${stick.mx}, my: ${stick.my}, aim: null, attack: false, hook: false }; __o.updateStep(__o.STEP);`);
+        path.push(run('({ x: __o.G.p.x, y: __o.G.p.y, attached: !!__o.G.p.attach, rope: !!(__o.G.p.attach && __o.G.p.attach.rope), speed: Math.hypot(__o.G.p.vx, __o.G.p.vy) })'));
+      }
+      return path;
+    },
     hookPath(x, y, px, py, frames = 240) {
       run(`__o.G.p.x = ${x}; __o.G.p.y = ${y}; __o.G.p.vx = 0; __o.G.p.vy = 0; __o.G.p.gas = __o.GAS_MAX; __o.G.p.attach = null; __o.G.hookProjs = [];`);
       run(`__o.ANCHORS.length = 0; __o.ANCHORS.push({ x: ${px}, y: ${py}, r: 18, kind: 'post' });`);

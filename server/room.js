@@ -113,6 +113,8 @@ function buildWorld(seed) {
   return { solids, anchors, forest: FOREST };
 }
 
+const a0x = (A) => A.list[0].x, a0y = (A) => A.list[0].y;
+
 class Room {
   // idOf(token) gives the public id that other players see; the secret token never leaves the server
   constructor(seed, now, idOf) {
@@ -141,6 +143,15 @@ class Room {
 
   alive() { return Object.values(this.players).filter(p => !p.dead); }
 
+  // the swing button: on a rope, it lets go; on a hook, it starts the swing; otherwise the next hook swings
+  trySwing(token) {
+    const p = this.players[token];
+    if (!p || p.dead) return;
+    if (p.attach && p.attach.rope) { this.release(p); return; }
+    if (p.attach) { this.ropeStart(p, p.attach.list[p.attach.list.length - 1], p.attach.t); return; }
+    p.swQ = 1.2;
+  }
+
   // the point on an anchor the body holds on to, on the side it comes from (single-player reachPoint)
   reachPoint(a, px, py) {
     const dx = px - a.x, dy = py - a.y, d = Math.hypot(dx, dy) || 1;
@@ -164,7 +175,7 @@ class Room {
     for (const [tok, p] of Object.entries(this.players)) {
       if (this.wall - p.seenAt > LEAVE_MS) { this.records[tok] = { score: p.score, kills: p.kills, deaths: p.deaths }; delete this.players[tok]; continue; }
       if (p.dead) { p.respawnT -= dt; if (p.respawnT <= 0) this.respawn(p); continue; }
-      p.cd = Math.max(0, p.cd - dt); p.swingT = Math.max(0, p.swingT - dt); p.hookCd = Math.max(0, p.hookCd - dt);
+      p.cd = Math.max(0, p.cd - dt); p.swingT = Math.max(0, p.swingT - dt); p.hookCd = Math.max(0, p.hookCd - dt); p.swQ = Math.max(0, (p.swQ || 0) - dt);
       // the claw in the air: flies to its anchor, or drops after its range
       if (p.proj) {
         // the claw is checked along the whole step it flies, so a fast claw cannot jump over its anchor
@@ -175,10 +186,11 @@ class Room {
           const sx = p.proj.x - x0, sy = p.proj.y - y0, L2 = sx * sx + sy * sy || 1;
           const u = clamp(((tg.x - x0) * sx + (tg.y - y0) * sy) / L2, 0, 1);
           const cx = x0 + sx * u, cy = y0 + sy * u;
-          if (Math.hypot(tg.x - cx, tg.y - cy) <= HOOK_HIT_R) { p.attach = { x: tg.x, y: tg.y, list: [tg], t: 0, rope: false, stillT: 0 }; p.glide = 0; p.proj = null; }
+          if (Math.hypot(tg.x - cx, tg.y - cy) <= HOOK_HIT_R) { if (p.swQ > 0) { this.ropeStart(p, tg, 0); } else { p.attach = { x: tg.x, y: tg.y, list: [tg], t: 0, rope: false, stillT: 0 }; p.glide = 0; } p.swQ = 0; p.proj = null; }
         }
         if (p.proj && p.proj.travel > HOOK_RANGE) p.proj = null;
       }
+      if (p.attach && p.attach.rope) { this.ropeStep(p, dt); this.pushOut(p, PLAYER_R); p.x = clamp(p.x, 20, WORLD.w - 20); p.y = clamp(p.y, 20, WORLD.h - 20); continue; }
       if (p.attach) {
         // hooked: pulled toward the anchor, faster the further away it is (single-player swing pull); let go when
         // close, when held too long, when the energy is gone, or when stuck; the momentum goes with the body
@@ -262,6 +274,66 @@ class Room {
   }
 
   // a monster comes in on a ring around one of the players, 470 to 560 px away, as in the single-player game
+  // the swing: the body is put on a rope to the point, and its speed turns into motion around it
+  // (the single-player ropeStart). Called when the swing button is pressed while hooked, or a hook lands
+  // right after the swing button was pressed.
+  ropeStart(p, a, keepT) {
+    const rp = this.reachPoint(a, p.x, p.y);
+    const R = Math.min(HOOK_RANGE, Math.max(40, Math.hypot(rp.x - p.x, rp.y - p.y)));
+    p.attach = { x: a.x, y: a.y, t: keepT || 0, list: [a], rope: true, R, px: rp.x, py: rp.y, slow: 0, stillT: 0 };
+    p.glide = 0;
+    const vx = p.vx, vy = p.vy;
+    const ex = p.x - rp.x, ey = p.y - rp.y, D = Math.hypot(ex, ey) || 1;
+    const ox = ex / D, oy = ey / D, tx = -oy, ty = ox;
+    let s0 = vx * tx + vy * ty;
+    if (Math.abs(s0) < 460) {
+      // no speed to turn: circle the way the aim points (or the way the body was facing)
+      const ai = p.aim !== undefined ? p.aim : (p.face >= 0 ? 0 : Math.PI);
+      const sign = (Math.cos(ai) * tx + Math.sin(ai) * ty) >= 0 ? 1 : -1;
+      s0 = sign * 460;
+    }
+    p.attach.tgtS = s0; p.attach.ramp = 0.15; p.attach.dir = s0 >= 0 ? 1 : -1;
+    const rv = p.vx * ox + p.vy * oy; p.vx -= rv * ox; p.vy -= rv * oy;
+  }
+
+  // one step on the rope (the single-player ropeStep): the walk stick along the rope pumps the swing
+  ropeStep(p, dt) {
+    const A = p.attach;
+    const rp = { x: A.px, y: A.py };
+    const ex = p.x - rp.x, ey = p.y - rp.y, D = Math.hypot(ex, ey) || 1;
+    const nx = ex / D, ny = ey / D, tx = -ny, ty = nx;
+    const mx = p.mx || 0, my = p.my || 0;
+    const u = mx * tx + my * ty, r = mx * nx + my * ny;
+    const sTan = p.vx * tx + p.vy * ty;
+    let target, k;
+    if (Math.abs(u) > 0.15) { target = Math.max(-1, Math.min(1, u)) * 680; k = 1 - Math.exp(-dt * 11); A.dir = target >= 0 ? 1 : -1; }
+    else { target = (A.dir || 1) * 460; k = 1 - Math.exp(-dt * 3); }
+    const sNew = sTan + (target - sTan) * k;
+    if (Math.abs(r) > 0.25) A.R = Math.max(45, Math.min(HOOK_RANGE, A.R + r * 170 * dt));
+    const rv = p.vx * nx + p.vy * ny;
+    p.vx = nx * rv + tx * sNew; p.vy = ny * rv + ty * sNew;
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    {
+      // pull onto the rope, at most about 23 px a frame, and drop the radial speed
+      const qx = p.x - rp.x, qy = p.y - rp.y, Q = Math.hypot(qx, qy) || 1;
+      const ux = qx / Q, uy = qy / Q, corr = Math.max(-1400 * dt, Math.min(1400 * dt, A.R - Q));
+      p.x += ux * corr; p.y += uy * corr;
+      const vr = p.vx * ux + p.vy * uy; p.vx -= vr * ux; p.vy -= vr * uy;
+    }
+    if ((A.ramp || 0) > 0) {
+      const sx = p.vx * tx + p.vy * ty, kk = 1 - Math.exp(-dt * 14);
+      const rr = p.vx * nx + p.vy * ny;
+      const sn = sx + (A.tgtS - sx) * kk;
+      p.vx = nx * rr + tx * sn; p.vy = ny * rr + ty * sn;
+      A.ramp -= dt;
+    }
+    A.t += dt;
+    A.x = a0x(A); A.y = a0y(A);
+    p.gas = Math.max(0, p.gas - 14 * dt);
+    A.slow = Math.hypot(p.vx, p.vy) < 60 ? (A.slow || 0) + dt : 0;
+    if (p.gas <= 0 || A.slow > 1.0) this.release(p);
+  }
+
   // let go of the anchor, keeping the momentum (the body glides on)
   release(p) { p.attach = null; p.glide = HOOK_GLIDE; }
 
@@ -317,11 +389,11 @@ class Room {
     const spot = this.spawnPoint(), rec = this.records[token] || { score: 0, kills: 0, deaths: 0 };
     this.players[token] = { name, x: spot.x, y: spot.y, hp: PLAYER_HP, score: rec.score, kills: rec.kills, deaths: rec.deaths,
       dead: false, respawnT: 0, mx: 0, my: 0, inputT: this.t, seenAt: this.wall, face: 1, aim: 0, cd: 0, swingT: 0, swingSeq: 0,
-      attach: null, glide: 0, vx: 0, vy: 0, proj: null, hookCd: 0, hookSeq: 0, gas: GAS_MAX };
+      attach: null, glide: 0, vx: 0, vy: 0, proj: null, hookCd: 0, hookSeq: 0, swSeq: 0, swQ: 0, gas: GAS_MAX };
     return this.players[token];
   }
 
-  input(token, { mx, my, aim, swing, hook }) {
+  input(token, { mx, my, aim, swing, hook, sw }) {
     const p = this.players[token]; if (!p) return;
     let x = Number.isFinite(+mx) ? clamp(+mx, -1, 1) : 0, y = Number.isFinite(+my) ? clamp(+my, -1, 1) : 0;
     const len = Math.hypot(x, y); if (len > 1) { x /= len; y /= len; }
@@ -330,6 +402,7 @@ class Room {
     // a new swing or hook: the counter goes up once per press, so a repeated request does not count twice
     if (Number.isFinite(+swing) && +swing > p.swingSeq) { p.swingSeq = +swing; this.attack(token, p.aim); }
     if (Number.isFinite(+hook) && +hook > p.hookSeq) { p.hookSeq = +hook; this.hookShot(token, p.aim); }
+    if (Number.isFinite(+sw) && +sw > p.swSeq) { p.swSeq = +sw; this.trySwing(token); }
   }
 
   // one slash. A monster may parry it (no damage, it is stunned); otherwise it takes 2.
