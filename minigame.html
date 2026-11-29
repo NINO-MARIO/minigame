@@ -2856,25 +2856,32 @@ function applyMission(j) {
   for (const id of [...onlineZ.seen.keys()]) if (!keep.has(id)) onlineZ.seen.delete(id);
   G.zs = list;
 }
-let onlinePre_ = [];
+let onlinePre_ = new Map();          // zombie id -> the place it had before this frame's local step
+let onlineKeep = [];                 // the zombie objects of this frame, kept even if the local step drops one
 function onlinePre() {
   G.toSpawn = 0; G.waveDone = true; G.nextWaveT = 1e9;   // the server runs the waves
   G.p.inv = 1;                                          // the body is hit by the server's zombies, not by this copy
   // every swing this body starts (checked each step, so a quick tap is not missed) is sent to the server
   if (G.p.mode === 'windup' && onlineZ.prevMode !== 'windup') onlineZ.swingSeq++;
   onlineZ.prevMode = G.p.mode;
-  onlinePre_ = G.zs.map(z => [z.x, z.y]);
+  onlinePre_ = new Map(G.zs.map(z => [z.sid, [z.x, z.y]]));
+  onlineKeep = G.zs.slice();
 }
 function onlinePost() {
-  // the zombies do not move on this copy: each one eases toward the server's place, at the frame rate
+  // the zombies are the server's: nothing this copy did to them this frame counts. Each one eases toward the
+  // place the server last gave it, keeps the server's health and flash, and is never dropped by a local step.
   const k = 1 - Math.exp(-STEP * 16);
-  G.zs.forEach((z, i) => {
-    const rec = onlineZ.seen.get(z.sid); if (!rec) return;
-    const pre = onlinePre_[i] || [z.x, z.y];
+  const out = [];
+  for (const z of onlineKeep) {
+    const rec = onlineZ.seen.get(z.sid); if (!rec) continue;
+    const pre = onlinePre_.get(z.sid) || [rec.tx, rec.ty];
     z.x = pre[0] + (rec.tx - pre[0]) * k; z.y = pre[1] + (rec.ty - pre[1]) * k;
     z.facing = z.facing + angDelta(rec.z.facing, z.facing) * k;
     z.phase = rec.z.phase;
-  });
+    z.hp = rec.z.hp; z.flash = rec.z.flash; z.dead = false; z.kx = 0; z.ky = 0;
+    out.push(z);
+  }
+  G.zs = out;
 }
 function angDelta(a, b) { let d = a - b; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; return d; }
 // what other players see of you: where you are, how you move, and the hook or claw you hold
