@@ -2848,9 +2848,9 @@ function applyMission(j) {
       onlineZ.seen.set(sv.id, rec);
     }
     const dx = sv.x - rec.tx, dy = sv.y - rec.ty, moved = Math.hypot(dx, dy);
-    if (moved > 0.5) { rec.z.facing = Math.atan2(dy, dx); rec.z.phase += moved * 0.11; }
+    if (moved > 0.5) { rec.facingT = Math.atan2(dy, dx); rec.phaseT = (rec.phaseT || 0) + moved * 0.11; }
     rec.tx = sv.x; rec.ty = sv.y;
-    rec.z.hp = sv.hp; rec.z.r = sv.r; rec.z.flash = sv.f ? 0.15 : 0;
+    rec.hp = sv.hp; rec.r = sv.r; rec.flash = sv.f ? 0.15 : 0;      // the server's numbers, kept apart from the display object
     list.push(rec.z);
   }
   for (const id of [...onlineZ.seen.keys()]) if (!keep.has(id)) onlineZ.seen.delete(id);
@@ -2860,7 +2860,11 @@ let onlinePre_ = new Map();          // zombie id -> the place it had before thi
 let onlineKeep = [];                 // the zombie objects of this frame, kept even if the local step drops one
 function onlinePre() {
   G.toSpawn = 0; G.waveDone = true; G.nextWaveT = 1e9;   // the server runs the waves
-  G.p.inv = 1;                                          // the body is hit by the server's zombies, not by this copy
+  G.p.inv = 0;                                          // no blink: the body is hit by the server's zombies, not by this copy
+  // this copy cannot hurt the body or kill a zombie: contact is held off, and no zombie can reach 0 hp here
+  // (so no local kill, no local combo, no local score); the server's numbers are what the screen shows
+  for (const z of G.zs) { z.cd = 1; z.hp = 1e9; }
+  G.combo.n = 0; G.combo.t = 0;                          // the combo counts this copy's hits; online it stays off until the server counts it
   // every swing this body starts (checked each step, so a quick tap is not missed) is sent to the server
   if (G.p.mode === 'windup' && onlineZ.prevMode !== 'windup') onlineZ.swingSeq++;
   onlineZ.prevMode = G.p.mode;
@@ -2876,9 +2880,9 @@ function onlinePost() {
     const rec = onlineZ.seen.get(z.sid); if (!rec) continue;
     const pre = onlinePre_.get(z.sid) || [rec.tx, rec.ty];
     z.x = pre[0] + (rec.tx - pre[0]) * k; z.y = pre[1] + (rec.ty - pre[1]) * k;
-    z.facing = z.facing + angDelta(rec.z.facing, z.facing) * k;
-    z.phase = rec.z.phase;
-    z.hp = rec.z.hp; z.flash = rec.z.flash; z.dead = false; z.kx = 0; z.ky = 0;
+    if (rec.facingT !== undefined) z.facing = z.facing + angDelta(rec.facingT, z.facing) * k;
+    z.phase = rec.phaseT !== undefined ? rec.phaseT : z.phase;
+    z.hp = rec.hp; z.flash = rec.flash; z.dead = false; z.kx = 0; z.ky = 0; z.cd = 1;
     out.push(z);
   }
   G.zs = out;
