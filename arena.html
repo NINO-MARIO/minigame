@@ -43,7 +43,9 @@
 <button id="bRope" class="ab" style="right:214px;border-color:#9fd3ff">สวิง</button>
 <button id="bSwing" class="ab">ฟัน</button>
 <a class="btn hud-btn" id="leave" href="index.html" style="pointer-events:auto">กลับหน้าหลัก</a>
+<script src="/player_physics.js"></script>
 <script>
+const PP = window.PlayerPhysics;
 // ---- the same sprite data as the single-player game (copied from minigame.html)
 const MIKA = {"frames":{"f01":{"x":250,"y":374,"w":116,"h":132,"kind":"char","ax":75.58,"ay":57.0,"side":-1},"f02":{"x":125,"y":374,"w":123,"h":134,"kind":"char","ax":76.25,"ay":57.0,"side":-1},"f03":{"x":0,"y":512,"w":87,"h":130,"kind":"char","ax":46.0,"ay":57.0,"side":-1},"f04":{"x":116,"y":644,"w":112,"h":126,"kind":"char","ax":49.2,"ay":57.0,"side":1},"f05":{"x":89,"y":512,"w":116,"h":129,"kind":"char","ax":48.72,"ay":57.0,"side":1},"f06":{"x":368,"y":374,"w":118,"h":132,"kind":"char","ax":48.48,"ay":57.0,"side":1},"f07":{"x":207,"y":512,"w":115,"h":129,"kind":"char","ax":48.55,"ay":57.0,"side":1},"f08":{"x":324,"y":512,"w":111,"h":127,"kind":"char","ax":47.52,"ay":57.0,"side":1},"f09":{"x":0,"y":374,"w":123,"h":136,"kind":"char","ax":77.21,"ay":57.0,"side":-1},"f10":{"x":0,"y":773,"w":98,"h":121,"kind":"char","ax":57.33,"ay":57.0,"side":-1},"f11":{"x":100,"y":773,"w":83,"h":119,"kind":"char","ax":43.4,"ay":57.0,"side":-1},"f12":{"x":221,"y":0,"w":175,"h":137,"kind":"char","ax":41.95,"ay":57.0,"side":1},"f13":{"x":0,"y":0,"w":219,"h":372,"kind":"vfx","ax":109.5,"ay":186.0,"side":1},"f14":{"x":185,"y":773,"w":140,"h":119,"kind":"char","ax":32.73,"ay":57.0,"side":1},"f15":{"x":325,"y":644,"w":108,"h":123,"kind":"char","ax":49.27,"ay":57.0,"side":1},"f16":{"x":327,"y":773,"w":111,"h":113,"kind":"char","ax":49.03,"ay":57.0,"side":1},"f17":{"x":230,"y":644,"w":93,"h":126,"kind":"char","ax":52.38,"ay":57.0,"side":-1},"f18":{"x":81,"y":896,"w":79,"h":82,"kind":"char","ax":37.91,"ay":57.0,"side":1},"f19":{"x":0,"y":896,"w":79,"h":109,"kind":"char","ax":37.7,"ay":57.0,"side":1},"f20":{"x":0,"y":644,"w":114,"h":127,"kind":"char","ax":46.5,"ay":57.0,"side":1}}};
 const SP = {"huoche_monster_huoche_Elite2_body":{"x":0,"y":0,"w":63,"h":127},"Elite3_body":{"x":65,"y":0,"w":54,"h":125},"Elite2_body":{"x":121,"y":0,"w":82,"h":113},"Elite1_body1":{"x":205,"y":0,"w":64,"h":100},"Elite1_handR2":{"x":271,"y":0,"w":31,"h":77},"huoche_monster_huoche_Elite2_handL1":{"x":304,"y":0,"w":50,"h":75},"huoche_monster_huoche_Elite2_handR1":{"x":356,"y":0,"w":53,"h":75},"ground_Dungeon_monster3_body_Red":{"x":411,"y":0,"w":70,"h":74},"huoche_monster_huoche_monster1_body":{"x":0,"y":129,"w":36,"h":70},"Elite3_head":{"x":38,"y":129,"w":59,"h":66},"Elite1_handL2":{"x":99,"y":129,"w":46,"h":62},"huoche_monster_huoche_Elite2_legR1":{"x":147,"y":129,"w":29,"h":62},"Elite1_legR2":{"x":178,"y":129,"w":35,"h":59},"huoche_monster_js_chandL2":{"x":215,"y":129,"w":14,"h":58},"Elite2_legL1":{"x":231,"y":129,"w":42,"h":57},"huoche_monster_huoche_monster1_legR":{"x":275,"y":129,"w":14,"h":54},"huoche_monster_huoche_Elite2_footL":{"x":291,"y":129,"w":46,"h":54},"huoche_monster_huoche_Elite2_footR":{"x":339,"y":129,"w":46,"h":54},"huoche_monster_huoche_monster2_bodyup":{"x":387,"y":129,"w":35,"h":54},"Elite1_legL2":{"x":424,"y":129,"w":31,"h":53},"huoche_monster_huoche_monster1_handR":{"x":457,"y":129,"w":27,"h":52},"huoche_monster_js_chandR":{"x":486,"y":129,"w":18,"h":52},"ground_Dungeon_monster3_leg3":{"x":0,"y":201,"w":39,"h":50},"ground_Dungeon_monster3_leg4":{"x":41,"y":201,"w":39,"h":50},"Elite2_handL2":{"x":82,"y":201,"w":51,"h":49},"Elite2_legL2":{"x":135,"y":201,"w":35,"h":48},"huoche_monster_huoche_monster2_legR":{"x":172,"y":201,"w":17,"h":47},"zombie_legL1":{"x":191,"y":201,"w":36,"h":47},"Elite2_legR2":{"x":229,"y":201,"w":32,"h":46},"huoche_monster_huoche_monster2_legL":{"x":263,"y":201,"w":22,"h":45},"huoche_monster_huoche_monster1_handL":{"x":287,"y":201,"w":25,"h":44},"Elite1_head2":{"x":314,"y":201,"w":41,"h":42},"Elite1_legL1":{"x":357,"y":201,"w":38,"h":42},"huoche_monster_huoche_Elite2_legL2":{"x":397,"y":201,"w":58,"h":42},"jiangshi1_zombie_handR1":{"x":457,"y":201,"w":29,"h":41},"jiangshi5_zombie_handR1":{"x":0,"y":253,"w":29,"h":41},"jiangshi3_zombie_handR1":{"x":31,"y":253,"w":29,"h":41},"jiangshi4_zombie_handR1":{"x":62,"y":253,"w":29,"h":41},"jiangshi7_zombie_handR1":{"x":93,"y":253,"w":29,"h":41},"Elite2_handR1":{"x":124,"y":253,"w":66,"h":40},"Elite2_legR1":{"x":192,"y":253,"w":57,"h":40},"Elite2_head":{"x":251,"y":253,"w":40,"h":38},"huoche_monster_huoche_monster2_handRlittle":{"x":293,"y":253,"w":26,"h":38},"ground_Dungeon_monster3_leg1":{"x":321,"y":253,"w":43,"h":37},"ground_Dungeon_monster3_leg2":{"x":366,"y":253,"w":43,"h":37},"Elite1_legR1":{"x":411,"y":253,"w":73,"h":36},"Elite3_handR":{"x":0,"y":296,"w":51,"h":36},"jiangshi1_zombie_body1":{"x":53,"y":296,"w":27,"h":36},"jiangshi3_zombie_body1":{"x":82,"y":296,"w":27,"h":36},"jiangshi1_zombie_handL1":{"x":111,"y":296,"w":21,"h":35},"jiangshi5_zombie_handL1":{"x":134,"y":296,"w":21,"h":35},"jiangshi3_zombie_handL1":{"x":157,"y":296,"w":21,"h":35},"jiangshi4_zombie_handL1":{"x":180,"y":296,"w":21,"h":35},"jiangshi7_zombie_handL1":{"x":203,"y":296,"w":21,"h":35},"huoche_monster_huoche_monster2_handL":{"x":226,"y":296,"w":16,"h":34},"jiangshi5_zombie_body1":{"x":244,"y":296,"w":27,"h":34},"jiangshi4_zombie_body1":{"x":273,"y":296,"w":27,"h":34},"jiangshi7_zombie_body1":{"x":302,"y":296,"w":27,"h":34},"Elite3_handL2":{"x":331,"y":296,"w":23,"h":33},"huoche_monster_huoche_monster1_legL":{"x":356,"y":296,"w":13,"h":31},"zombie_legL2":{"x":371,"y":296,"w":12,"h":26},"zombie_legR2":{"x":385,"y":296,"w":19,"h":26},"jiangshi4_zombie_legL2":{"x":406,"y":296,"w":12,"h":26},"jiangshi4_zombie_legR2":{"x":420,"y":296,"w":19,"h":26},"jiangshi7_zombie_legL2":{"x":441,"y":296,"w":12,"h":26},"jiangshi7_zombie_legR2":{"x":455,"y":296,"w":19,"h":26},"Elite3_legR1":{"x":476,"y":296,"w":29,"h":25},"jiangshi4_zombie_legL1":{"x":0,"y":334,"w":16,"h":21},"jiangshi7_zombie_legL1":{"x":18,"y":334,"w":16,"h":21},"zombie_head":{"x":36,"y":334,"w":15,"h":19},"jiangshi7_zombie_head":{"x":53,"y":334,"w":15,"h":19},"Elite3_legL1":{"x":70,"y":334,"w":23,"h":17},"huoche_monster_huoche_monster2_footR":{"x":95,"y":334,"w":12,"h":17},"huoche_monster_huoche_monster2_footL":{"x":109,"y":334,"w":13,"h":15},"Elite3_legL3":{"x":124,"y":334,"w":23,"h":14},"zombie_legR1":{"x":149,"y":334,"w":28,"h":14},"jiangshi4_zombie_legR1":{"x":179,"y":334,"w":28,"h":14},"jiangshi7_zombie_legR1":{"x":209,"y":334,"w":28,"h":14},"Elite3_legR3":{"x":239,"y":334,"w":22,"h":12}};
@@ -137,11 +139,13 @@ addEventListener('blur', () => keys.clear());
 function swing() {
   if (!me || me.dead || cdLeft > 0) return;   // a slash works on a plain hook too; only a rope swing lets it go
   cdLeft = RULE.cd; swingLeft = RULE.swingS; swingSeq++;
+  if (me.attach) me.swingT = RULE.swingS;   // the slash on a hook: the same as the room
 }
 function hook() {
-  if (!me || me.dead || hookCdLeft > 0 || me.hooked) return;
-  if (me.gas !== undefined && me.gas < RULE.gasFire) return;       // out of energy
-  hookCdLeft = RULE.hookCd; hookSeq++;
+  if (!me || me.dead || hookCdLeft > 0) return;
+  hookSeq++;
+  if (me.attach) return;                               // hooked already: the room decides
+  if (PP.hookShot(me, aimNow(), world ? world.anchors : [])) hookCdLeft = RULE.hookCd;   // the claw starts at once
 }
 function aimNow() {
   if (performance.now() - aimFromMouse < 3000) return aim;
@@ -164,9 +168,9 @@ function hookTarget() {
 // buttons on the phone (and the mouse)
 const bSwing = document.getElementById('bSwing'), bHook = document.getElementById('bHook'), bRope = document.getElementById('bRope');
 let swSeq = 0;
-function ropeBtn() { swSeq++; }
+function ropeBtn() { swSeq++; if (me && !me.dead) PP.trySwing(me); }
 let boostSeq = 0;
-function boostNow() { boostSeq++; }   // the boost (X): a leap on the ground, a push along the flight on a hook   // the swing button: on a hook it starts the swing, on a rope it lets go
+function boostNow() { boostSeq++; if (me && !me.dead) { const mv = moveVec(); PP.tryBoost(me, mv.x, mv.y); } }   // the boost (X): a leap on the ground, a push along the flight on a hook   // the swing button: on a hook it starts the swing, on a rope it lets go
 bRope.addEventListener('pointerdown', (e) => { e.preventDefault(); ropeBtn(); });
 let swingHold = null;   // the swing button is held: its pointer and the button's centre to aim from
 bSwing.addEventListener('pointerdown', (e) => {
@@ -226,11 +230,17 @@ async function sync() {
     for (const id of MON_VIEW.keys()) if (!j.mons.some(x => x.id === id)) MON_VIEW.delete(id);
     const mine = j.players.find(p => p.id === meId);
     if (mine) {
-      if (!me) me = { x: mine.x, y: mine.y };
-      if (mine.hk) { me.x = lerp(me.x, mine.x, 0.6); me.y = lerp(me.y, mine.y, 0.6); }       // the hook drives: follow the server
-      else if (Math.hypot(mine.x - me.x, mine.y - me.y) > 90) { me.x = mine.x; me.y = mine.y; }   // far off: take the server's place
-      Object.assign(me, { hp: mine.hp, gas: mine.gas, score: mine.score, kills: mine.kills, dead: mine.dead, rt: mine.rt, hooked: !!mine.hk, hk: mine.hk, pj: mine.pj, gl: mine.gl });
-      if (mine.gl) { me.vx = mine.vx; me.vy = mine.vy; }      // after a hook the momentum comes from the room
+      if (!me) me = { x: mine.x, y: mine.y, vx: 0, vy: 0, mx: 0, my: 0, cd: 0, swingT: 0, hookCd: 0, swQ: 0, boostCD: 0, gas: 300, face: 1, attach: null, glide: 0, proj: null };
+      // the room has the last word: a big gap snaps, a small one is eased, the hook state is taken over when it differs
+      const gap = Math.hypot(mine.x - me.x, mine.y - me.y);
+      if (gap > 90) { me.x = mine.x; me.y = mine.y; me.vx = mine.vx; me.vy = mine.vy; }
+      else if (gap > 1.5) { me.x += (mine.x - me.x) * 0.2; me.y += (mine.y - me.y) * 0.2; }
+      if (!!mine.at !== !!me.attach || (mine.at && me.attach && !!mine.at.rope !== !!me.attach.rope)) { me.attach = mine.at || null; if (mine.at) { me.vx = mine.vx; me.vy = mine.vy; } }
+      else if (mine.at && me.attach) { Object.assign(me.attach, mine.at); }
+      if (mine.gl && !me.glide) { me.glide = 1; me.vx = mine.vx; me.vy = mine.vy; }
+      if (!mine.gl && !mine.at) me.glide = 0;
+      if (Math.abs((me.gas || 0) - mine.gas) > 25) me.gas = mine.gas;
+      Object.assign(me, { hp: mine.hp, score: mine.score, kills: mine.kills, dead: mine.dead, rt: mine.rt, hooked: !!mine.hk, hk: mine.hk, pj: mine.pj });
       hookCdLeft = Math.max(hookCdLeft, mine.hcd || 0);
     }
   } catch (e) { online = false; errorText = 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กำลังลองใหม่...'; }
@@ -484,23 +494,17 @@ function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (me && !me.dead && !me.hooked && world) {
+  if (me && !me.dead && world) {
+    // the body runs the shared rules now: walking, the claw, the rope, the slash, the pull and the glide
     const mv = moveVec();
-    if (me.gl) {
-      // gliding after a hook: the same drag as the room
-      const f = Math.exp(-dt * 0.9); me.vx = (me.vx || 0) * f; me.vy = (me.vy || 0) * f;
-    } else {
-      // walking: the same smoothing as the room (slow to get going, a little slide when let go)
-      const hasInput = Math.abs(mv.x) + Math.abs(mv.y) > 0.05;
-      const kv = 1 - Math.exp(-dt * (hasInput ? 6.5 : 4.2));
-      me.vx = (me.vx || 0) + (mv.x * RULE.speed - (me.vx || 0)) * kv;
-      me.vy = (me.vy || 0) + (mv.y * RULE.speed - (me.vy || 0)) * kv;
-    }
-    me.x = clamp(me.x + me.vx * dt, 20, world.w - 20);
-    me.y = clamp(me.y + me.vy * dt, 20, world.h - 20);
-    pushOut(me, RULE.r);
+    me.mx = mv.x; me.my = mv.y; me.aim = aimNow();
+    me.swingT = Math.max(0, (me.swingT || 0) - dt);
+    PP.stepPlayer(me, dt, { solids: world.solids, world: { w: world.w, h: world.h } });
     if (mv.x) face = mv.x > 0 ? 1 : -1;
     me.face = face;
+    me.hooked = !!me.attach;
+    me.hk = me.attach ? [me.attach.x, me.attach.y] : null;
+    if (me.proj) me.pj = [me.proj.x, me.proj.y]; else me.pj = null;
   }
   cdLeft = Math.max(0, cdLeft - dt); swingLeft = Math.max(0, swingLeft - dt); hookCdLeft = Math.max(0, hookCdLeft - dt);
   hurtT = Math.max(0, hurtT - dt);

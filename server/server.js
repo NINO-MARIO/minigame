@@ -220,6 +220,10 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { rows });
     }
     if (req.method === 'GET' && url.pathname === '/health') return send(res, 200, { ok: true, arenas: Object.keys(state.arenas).length });
+    if (req.method === 'GET' && url.pathname === '/player_physics.js') {
+      // the shared movement rules: the arena page runs the same code the room runs (served on purpose; the rest of server/ stays private)
+      try { const data = fs.readFileSync(path.join(__dirname, 'player_physics.js')); res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-cache' }); return res.end(data); } catch (e) { return send(res, 404, { ok: false }); }
+    }
     if (req.method === 'GET' && STATIC && serveStatic(url, res)) return;
     send(res, 404, { error: 'not found' });
   } catch (e) { send(res, 500, { error: String(e && e.message || e) }); }

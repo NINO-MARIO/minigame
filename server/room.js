@@ -336,6 +336,7 @@ class Room {
         face: p.face, swing: p.swingT > 0 ? 1 : 0, aim: Math.round(p.aim * 100) / 100,
         moving: (p.mx || p.my) && !p.dead && !p.attach ? 1 : 0,
         hk: p.attach ? [round(p.attach.x), round(p.attach.y)] : null, vx: round(p.vx), vy: round(p.vy), gl: p.glide > 0 ? 1 : 0,
+        at: p.attach ? { x: p.attach.x, y: p.attach.y, list: p.attach.list.map(q => ({ x: q.x, y: q.y })), rope: !!p.attach.rope, px: p.attach.px, py: p.attach.py, R: p.attach.R, dir: p.attach.dir, tgtS: p.attach.tgtS, ramp: p.attach.ramp, t: p.attach.t, stillT: p.attach.stillT, slow: p.attach.slow } : null,
         pj: p.proj ? [round(p.proj.x), round(p.proj.y)] : null,
         hcd: Math.ceil(p.hookCd * 10) / 10,
       })),
