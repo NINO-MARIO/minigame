@@ -414,6 +414,9 @@ function draw(now) {
     for (const p of snap.players) {
       if (p.id === meId) continue;
       const q = between(snap.players, prev && prev.players, p.id, now); if (!q || q.dead) continue;
+      // the room sends each player's speed: carry the other players forward a little, so they show where they are now
+      const ahead = Math.min(0.15, Math.max(0, (now - snapT) / 1000));
+      q.x += (q.vx || 0) * ahead; q.y += (q.vy || 0) * ahead;
       items.push({ y: q.y, fn: () => {
         if (q.hk) drawCable(q.x, q.y, q.hk, 0.8);
         else if (q.pj) drawClaw(q.x, q.y, q.pj, 0.8);
