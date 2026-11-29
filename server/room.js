@@ -191,6 +191,22 @@ class Room {
         if (p.proj && p.proj.travel > HOOK_RANGE) p.proj = null;
       }
       if (p.attach && p.attach.rope) { this.ropeStep(p, dt); this.pushOut(p, PLAYER_R); p.x = clamp(p.x, 20, WORLD.w - 20); p.y = clamp(p.y, 20, WORLD.h - 20); continue; }
+      if (p.attach && p.swingT > 0) {
+        // slashing on a plain hook (single-player freeSlash): the body keeps moving, the stick adds to it,
+        // nothing pulls it back until the slash is over
+        const A = p.attach;
+        A.t += dt;
+        if (A.t > 4.0 || p.gas <= 0) this.release(p);
+        else {
+          p.vx += p.mx * 900 * dt; p.vy += p.my * 900 * dt;
+          const fd = Math.exp(-dt * 0.15); p.vx *= fd; p.vy *= fd;
+          const sp = Math.hypot(p.vx, p.vy); if (sp > 1000) { p.vx *= 1000 / sp; p.vy *= 1000 / sp; }
+          p.x += p.vx * dt; p.y += p.vy * dt;
+          this.pushOut(p, PLAYER_R);
+        }
+        p.x = clamp(p.x, 20, WORLD.w - 20); p.y = clamp(p.y, 20, WORLD.h - 20);
+        continue;
+      }
       if (p.attach) {
         // hooked: pulled toward the anchor, faster the further away it is (single-player swing pull); let go when
         // close, when held too long, when the energy is gone, or when stuck; the momentum goes with the body
@@ -408,7 +424,7 @@ class Room {
   // one slash. A monster may parry it (no damage, it is stunned); otherwise it takes 2.
   attack(token, aim) {
     const p = this.players[token];
-    if (!p || p.dead || p.cd > 0 || p.attach || p.proj) return { hits: 0, kills: 0, parries: 0 };
+    if (!p || p.dead || p.cd > 0 || p.proj || (p.attach && p.attach.rope)) return { hits: 0, kills: 0, parries: 0 };
     p.cd = ATTACK_CD; p.swingT = SWING_S;
     let hits = 0, kills = 0, parries = 0;
     for (const m of this.mons.slice()) {

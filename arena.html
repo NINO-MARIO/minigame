@@ -134,7 +134,7 @@ addEventListener('blur', () => keys.clear());
 
 // ---- swinging and hooking: pressed here at once (the feel); the server decides what they catch
 function swing() {
-  if (!me || me.dead || cdLeft > 0 || me.hooked) return;
+  if (!me || me.dead || cdLeft > 0) return;   // a slash works on a plain hook too; only a rope swing lets it go
   cdLeft = RULE.cd; swingLeft = RULE.swingS; swingSeq++;
 }
 function hook() {
