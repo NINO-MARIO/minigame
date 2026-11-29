@@ -29,7 +29,7 @@
     #board div{gap:6px}
     #help{display:none}
     .ab{width:76px;height:76px;font-size:14px;bottom:20px}
-    #bSwing{right:16px} #bHook{right:104px}
+    #bSwing{right:16px} #bHook{right:104px} #bRope{right:192px}
   }
 </style>
 </head>
@@ -40,6 +40,7 @@
 <div id="help" class="hud">เดิน: WASD / ลูกศร (มือถือ: ลากด้านซ้าย) · ฟัน: Space / คลิก · ตะขอ: F / คลิกขวา</div>
 <div id="status" class="hud">กำลังเชื่อมต่อ...</div>
 <button id="bHook" class="ab">ตะขอ</button>
+<button id="bRope" class="ab" style="right:214px;border-color:#9fd3ff">สวิง</button>
 <button id="bSwing" class="ab">ฟัน</button>
 <a class="btn hud-btn" id="leave" href="index.html" style="pointer-events:auto">กลับหน้าหลัก</a>
 <script>
@@ -124,6 +125,7 @@ function moveVec() {
 addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'Space' && !e.repeat) swing();
+  if (e.code === 'KeyE' && !e.repeat) ropeBtn();
   if ((e.code === 'KeyF' || e.code === 'KeyQ') && !e.repeat) hook();
   if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
 });
@@ -159,7 +161,10 @@ function hookTarget() {
   return best;
 }
 // buttons on the phone (and the mouse)
-const bSwing = document.getElementById('bSwing'), bHook = document.getElementById('bHook');
+const bSwing = document.getElementById('bSwing'), bHook = document.getElementById('bHook'), bRope = document.getElementById('bRope');
+let swSeq = 0;
+function ropeBtn() { swSeq++; }   // the swing button: on a hook it starts the swing, on a rope it lets go
+bRope.addEventListener('pointerdown', (e) => { e.preventDefault(); ropeBtn(); });
 let swingHold = null;   // the swing button is held: its pointer and the button's centre to aim from
 bSwing.addEventListener('pointerdown', (e) => {
   e.preventDefault(); const r = bSwing.getBoundingClientRect();
@@ -209,7 +214,7 @@ async function sync() {
   const mv = moveVec();
   try {
     const r = await fetch(API + '/api/room/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ arena: ARENA, token: TOKEN, mx: mv.x, my: mv.y, aim: aimNow(), swing: swingSeq, hook: hookSeq }) });
+      body: JSON.stringify({ arena: ARENA, token: TOKEN, mx: mv.x, my: mv.y, aim: aimNow(), swing: swingSeq, hook: hookSeq, sw: swSeq }) });
     if (r.status === 403) { errorText = 'เข้าสนามนี้ไม่ได้แล้ว กลับไปเข้าใหม่จากหน้าแรก'; online = false; return; }
     const j = await r.json();
     if (!Array.isArray(j.players)) return;
