@@ -12,6 +12,7 @@ const http = require('http'), fs = require('fs'), path = require('path'), crypto
 const { loadGame, replayRun } = require('./replay.js');
 const { decodeBody } = require('./codec.js');
 const { Room } = require('./room.js');
+const { Relay } = require('./relay.js');
 
 const PORT = +(process.env.PORT || 8787);
 const GAME_HTML = process.env.GAME_HTML || path.join(__dirname, '..', 'minigame.html');
@@ -36,7 +37,7 @@ const CAPACITY = 40;                  // players per arena before the next one o
 const MAX_STEPS = 8 * 60 * 60;        // a run cannot be longer than 8 minutes of game time
 const SUBMIT_GAP = 3000;              // ms between submissions from one player
 
-const state = { arenas: {}, tokens: {}, board: {}, lastSubmit: {}, jobs: {}, rooms: {} };
+const state = { arenas: {}, tokens: {}, board: {}, lastSubmit: {}, jobs: {}, rooms: {}, relays: {} };
 // a public id for a player in the arena: a hash of the secret token, so the token itself never leaves the server
 const peerId = (token) => crypto.createHash('sha256').update(String(token)).digest('hex').slice(0, 12);
 // the shared arena of a room: made once per room, from the room's seed
@@ -145,6 +146,29 @@ const server = http.createServer(async (req, res) => {
       const A = state.arenas[url.searchParams.get('arena') || ''];
       if (!A) return send(res, 404, { ok: false, error: 'no such room' });
       return send(res, 200, roomFor(A).layout());
+    }
+    if (req.method === 'POST' && url.pathname === '/api/relay/sync') {
+      // the host relay: a member sends its input and its own body, and gets the room back (its role, the host's world, the others)
+      const b = await readBody(req).catch(() => ({}));
+      const tok = state.tokens[b.token];
+      if (!tok || tok.arena !== b.arena) return send(res, 403, { ok: false });
+      const A = state.arenas[b.arena];
+      if (A.players[b.token]) A.players[b.token].seen = Date.now();
+      const now = Date.now();
+      const relay = state.relays[A.id] || (state.relays[A.id] = new Relay());
+      relay.join(b.token, peerId(b.token), tok.name, now);
+      relay.sync(b.token, { input: b.input, state: b.state }, now);
+      return send(res, 200, relay.view(b.token, now, peerId));
+    }
+    if (req.method === 'POST' && url.pathname === '/api/relay/world') {
+      // the host sends the monsters and the room's numbers; nobody else can
+      const b = await readBody(req).catch(() => ({}));
+      const tok = state.tokens[b.token];
+      if (!tok || tok.arena !== b.arena) return send(res, 403, { ok: false });
+      const relay = state.relays[b.arena];
+      if (!relay) return send(res, 404, { ok: false });
+      const accepted = relay.hostBeat(b.token, b.world, Date.now());
+      return send(res, accepted ? 200 : 409, { ok: accepted, role: relay.role(b.token) });
     }
     if (req.method === 'POST' && url.pathname === '/api/room/sync') {
       // one request each way, about 10 times a second: send what I do, get the whole room back
