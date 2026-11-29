@@ -21,6 +21,13 @@ class Mission {
     }
     rec.seenAt = now;
     const b = rec.body;
+    // how the body looks to the others (the pose, the claw, the hook): sent with the position, nothing else
+    if (data.peer && typeof data.peer === 'object') {
+      const pe = data.peer;
+      rec.peer = { mode: String(pe.mode || 'ground').slice(0, 8), vis: +pe.vis || 1, ang: +pe.ang || 0, mv: +pe.mv || 0,
+        hook: Array.isArray(pe.hook) ? pe.hook.slice(0, 4).map(q => [+q[0] || 0, +q[1] || 0]) : [],
+        hf: Array.isArray(pe.hf) ? pe.hf.slice(0, 2).map(q => [+q[0] || 0, +q[1] || 0, +q[2] || 0]) : [] };
+    }
     if (Number.isFinite(+data.x)) b.x = Math.max(0, Math.min(1800, +data.x));
     if (Number.isFinite(+data.y)) b.y = Math.max(0, Math.min(1200, +data.y));
     if (Number.isFinite(+data.aim)) b.aim = +data.aim;
@@ -59,7 +66,10 @@ class Mission {
       wave: G.wave, left: G.zs.filter(z => !z.dead).length + G.toSpawn,
       zombies: this.zombies(),
       you: mine ? { hp: Math.round(mine.hp), kills: mine.kills, score: mine.score, x: Math.round(mine.x), y: Math.round(mine.y) } : null,
-      players: [...this.bodies.values()].map(r => ({ name: r.name, x: Math.round(r.body.x), y: Math.round(r.body.y), hp: Math.round(r.body.hp), kills: r.body.kills, score: r.body.score })),
+      me: token,
+      players: [...this.bodies.entries()].map(([id, r]) => ({ id, name: r.name, x: Math.round(r.body.x), y: Math.round(r.body.y), hp: Math.round(r.body.hp),
+        kills: r.body.kills, score: r.body.score, mode: (r.peer && r.peer.mode) || 'ground', vis: (r.peer && r.peer.vis) || 1,
+        ang: (r.peer && r.peer.ang) || 0, mv: (r.peer && r.peer.mv) || 0, hook: (r.peer && r.peer.hook) || [], hf: (r.peer && r.peer.hf) || [] })),
     };
   }
 }

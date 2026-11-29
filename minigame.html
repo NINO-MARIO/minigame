@@ -2820,18 +2820,23 @@ const RUN = { seed: null, arena: null, submitUrl: null, token: null, api: null }
 // This game moves the body, reports it, and eases every zombie toward the place the server last gave it, every frame,
 // so they glide at the screen's rate instead of jumping at the network's rate.
 const onlineZ = { seen: new Map(), last: 0, busy: false, swingSeq: 0, prevMode: 'ground' };
-const ONLINE_SYNC_MS = 50;             // about 20 times a second
+const ONLINE_SYNC_MS = 100;            // 10 times a second; the zombies glide between these, the body is predicted here
 function onlineSync(now) {
   if (onlineZ.busy || now - onlineZ.last < ONLINE_SYNC_MS || !G.p) return;
   onlineZ.last = now; onlineZ.busy = true;
   const p = G.p;
   fetch(RUN.api + '/api/mission/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ arena: RUN.arena, token: RUN.token, x: p.x, y: p.y, aim: p.aim, swing: onlineZ.swingSeq }) })
+    body: JSON.stringify({ arena: RUN.arena, token: RUN.token, x: p.x, y: p.y, aim: p.aim, swing: onlineZ.swingSeq, peer: peerBody(p, G) }) })
     .then(r => (r.ok ? r.json() : null)).then(j => { if (j) applyMission(j); })
     .catch(() => {}).finally(() => { onlineZ.busy = false; });
 }
 function applyMission(j) {
   G.wave = j.wave;
+  if (j.me) RUN.me = j.me;
+  if (Array.isArray(j.players)) { PEERS = j.players; PEER_SEQ++; const live = new Set(PEERS.map(p => p.id)); for (const id of PEER_VIEW.keys()) if (!live.has(id)) PEER_VIEW.delete(id); }
+  let line = document.getElementById('arenaLine');
+  if (!line) { line = document.createElement('div'); line.id = 'arenaLine'; line.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:8px;z-index:5;font:600 12px system-ui,sans-serif;color:#cfe9ff;text-shadow:0 1px 2px #000;pointer-events:none;white-space:nowrap'; document.body.appendChild(line); }
+  if (Array.isArray(j.players)) line.textContent = 'สนาม ' + RUN.arena + ' · ผู้เล่นตอนนี้ ' + j.players.length + ' คน';
   if (j.you) { G.p.hp = j.you.hp; G.kills = j.you.kills; G.score = j.you.score; }
   const keep = new Set(); const list = [];
   for (const sv of (j.zombies || [])) {
@@ -2883,7 +2888,7 @@ function peerBody(p, G) {
 }
 // the shared arena: where you are, and how many are in it; the other players are drawn from these samples
 function presenceTick() {
-  if (!RUN.api || !window.__ZG) return;
+  if (!RUN.api || !window.__ZG || RUN.online) return;   // online: the mission request carries the body and the room
   const G = window.__ZG.state;
   if (G.mode === 'play') fetch(RUN.api + '/api/presence', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(Object.assign({ arena: RUN.arena, token: RUN.token, hp: G.p.hp, wave: G.wave, kills: G.kills, score: G.score }, peerBody(G.p, G))) })
