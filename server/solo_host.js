@@ -35,10 +35,18 @@ function loadSolo(htmlPath) {
 }
 
 class SoloRoom {
-  constructor(seed, htmlPath = SOLO) {
+  // opts: { offset: {x, y} } moves the single-player map inside the arena; { world: {w, h} } the arena size;
+  // { extra: [{x, y, r}] } the field's trees, pillars and ruins, which the zombies walk around too
+  constructor(seed, htmlPath = SOLO, opts = {}) {
     this.sb = loadSolo(htmlPath);
     this.o = this.sb.window.__o;
     if (!this.o) throw new Error('solo host: the engine did not expose its parts');
+    const off = opts.offset || { x: 0, y: 0 };
+    if (opts.world) { this.o.WORLD.w = opts.world.w; this.o.WORLD.h = opts.world.h; }
+    for (const c of this.o.CRATES) { c.x += off.x; c.y += off.y; }
+    for (const q of this.o.POSTS) { q.x += off.x; q.y += off.y; }
+    this.soloCrates = this.o.CRATES.slice(); this.soloPosts = this.o.POSTS.slice();   // the single-player obstacles, moved
+    for (const e of opts.extra || []) this.o.CRATES.push({ x: e.x - e.r, y: e.y - e.r, w: e.r * 2, h: e.r * 2 });
     this.o.RUN.seed = seed >>> 0;
     this.o.startGame();
     this.o.G.mode = 'play';

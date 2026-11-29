@@ -9,17 +9,16 @@ const FIELD = { w: 2400, h: 1600 };           // the grass field on the left
 const SOLO = { x: 2400, y: 200, w: 1800, h: 1200 };   // the single-player map on the right, centred vertically
 const WORLD2 = { w: FIELD.w + SOLO.w, h: FIELD.h };    // the whole arena: 4200 x 1600
 const RIGHT_KIND = { crate: 'crate', post: 'post' };
-const inSolo = (p) => p.x >= SOLO.x && p.x <= SOLO.x + SOLO.w && p.y >= SOLO.y && p.y <= SOLO.y + SOLO.h;
 
 class ArenaRoom extends Room {
   constructor(seed, now, idOf) {
     super(seed, now, idOf);
-    this.engine = new SoloRoom(seed);
-    const o = this.engine.o;
+    // one coordinate system for everything: the field on the left, the single-player map on the right
+    this.engine = new SoloRoom(seed, undefined, { offset: { x: SOLO.x, y: SOLO.y }, world: WORLD2, extra: this.world.solids });
     // the single-player obstacles, moved to the right of the field (circles for the walkers)
     this.soloSolids = [];
-    for (const c of o.CRATES) this.soloSolids.push({ x: c.x + SOLO.x + c.w / 2, y: c.y + SOLO.y + c.h / 2, r: Math.max(c.w, c.h) * 0.5, kind: 'crate' });
-    for (const q of o.POSTS) this.soloSolids.push({ x: q.x + SOLO.x, y: q.y + SOLO.y, r: q.r || 14, kind: 'post' });
+    for (const c of this.engine.soloCrates) this.soloSolids.push({ x: c.x + c.w / 2, y: c.y + c.h / 2, r: Math.max(c.w, c.h) * 0.5, kind: 'crate' });
+    for (const q of this.engine.soloPosts) this.soloSolids.push({ x: q.x, y: q.y, r: q.r || 14, kind: 'post' });
     this.solids = this.world.solids.concat(this.soloSolids);
     this.mirror = new Map();        // token -> the engine's body for that player (only while the player is in the solo map)
     this.zombieIds = new WeakMap(); this.nextZid = 1;
@@ -48,10 +47,10 @@ class ArenaRoom extends Room {
     // the single-player engine runs the zombies for the players that are in its map
     const bodies = [];
     for (const [tok, p] of Object.entries(this.players)) {
-      if (p.dead || !inSolo(p)) { if (this.mirror.has(tok)) this.mirror.delete(tok); continue; }
+      if (p.dead) { if (this.mirror.has(tok)) this.mirror.delete(tok); continue; }
       let b = this.mirror.get(tok);
-      if (!b) { b = this.engine.body(tok, 0, 0); this.mirror.set(tok, b); }
-      b.x = p.x - SOLO.x; b.y = p.y - SOLO.y; b.hp = p.hp; b.kills = p.kills; b.score = p.score; b.aim = p.aim || 0;
+      if (!b) { b = this.engine.body(tok, p.x, p.y); this.mirror.set(tok, b); }
+      b.x = p.x; b.y = p.y; b.hp = p.hp; b.kills = p.kills; b.score = p.score; b.aim = p.aim || 0;
       bodies.push(b);
     }
     if (bodies.length || this.engine.o.G.zs.length) this.engine.tick(bodies, dt);
@@ -67,10 +66,9 @@ class ArenaRoom extends Room {
     const p = this.players[token];
     if (!p || p.dead || p.cd > 0 || p.proj || (p.attach && p.attach.rope)) return { hits: 0, kills: 0, parries: 0 };
     p.cd = 0.45; p.swingT = 0.25;
-    if (!inSolo(p)) return { hits: 0, kills: 0, parries: 0 };
     let b = this.mirror.get(token);
-    if (!b) { b = this.engine.body(token, p.x - SOLO.x, p.y - SOLO.y); this.mirror.set(token, b); }
-    b.x = p.x - SOLO.x; b.y = p.y - SOLO.y; b.hp = p.hp; b.kills = p.kills; b.score = p.score;
+    if (!b) { b = this.engine.body(token, p.x, p.y); this.mirror.set(token, b); }
+    b.x = p.x; b.y = p.y; b.hp = p.hp; b.kills = p.kills; b.score = p.score;
     this.engine.swing(b, aim);
     p.kills = b.kills; p.score = b.score;
     return { hits: 0, kills: 0, parries: 0 };
@@ -92,7 +90,7 @@ class ArenaRoom extends Room {
     let nz = 0;
     base.mons = G.zs.filter(z => !z.dead).map(z => {
       if (!this.zombieIds.has(z)) this.zombieIds.set(z, this.nextZid++);
-      return { id: this.zombieIds.get(z), x: Math.round(z.x + SOLO.x), y: Math.round(z.y + SOLO.y), hp: z.hp,
+      return { id: this.zombieIds.get(z), x: Math.round(z.x), y: Math.round(z.y), hp: z.hp,
         f: z.flash > 0 ? 1 : 0, k: this.kindIndex.get(z.T.name) ?? 0, st: z.stun > 0 ? 1 : 0 };
     });
     base.wave = G.wave; base.left = G.zs.filter(z => !z.dead).length + G.toSpawn; base.banner = G.banner > 0 ? 1 : 0;
