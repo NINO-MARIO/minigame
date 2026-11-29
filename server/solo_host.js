@@ -21,7 +21,7 @@ function patchSolo(html) {
   must('    pushOutCrates(z, z.r);\n  }\n', '    pushOutCrates(z, z.r);\n  }\n  G.p = p = pMain;\n');
   body = body.slice(0, upd) + u + body.slice(upEnd);
   // expose the parts the room drives (the copy only)
-  body = body.replace(/\}\)\(\);\s*$/, 'window.__o = { G, RUN, TEST, update, startGame, STEP };\n})();\n');
+  body = body.replace(/\}\)\(\);\s*$/, 'window.__o = { G, RUN, TEST, update, startGame, STEP, CRATES, POSTS, WORLD };\n})();\n');
   return html.slice(0, b.index) + '<script>' + body + '</script>' + html.slice(b.index + b[0].length);
 }
 

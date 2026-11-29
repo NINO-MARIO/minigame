@@ -82,7 +82,7 @@ async function loadWorld() {
     const r = await fetch(API + '/api/room/world?arena=' + encodeURIComponent(ARENA), { cache: 'no-store' });
     if (!r.ok) throw new Error('world');
     const j = await r.json();
-    world = { w: j.w, h: j.h, forest: j.forest, roster: j.roster,
+    world = { w: j.w, h: j.h, forest: j.forest, roster: j.roster, zone: j.zone,
       solids: j.solids.map(([x, y, r, k]) => ({ x, y, r, kind: k })),
       anchors: j.anchors.map(([x, y, h, k]) => ({ x, y, h, kind: k })) };
     makeTiles();
@@ -367,6 +367,18 @@ function drawPillar(a, lit) {
   ctx.fillStyle = '#4f6d3a'; ctx.beginPath(); ctx.arc(a.x - 10, a.y - 4, 5, 0, TAU); ctx.arc(a.x + 9, a.y - 2, 4, 0, TAU); ctx.fill();
   if (lit) { ctx.save(); ctx.strokeStyle = 'rgba(255,220,140,.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(a.x, a.y - a.h - 4, 18, 0, TAU); ctx.stroke(); ctx.restore(); }
 }
+function drawCrate(s) {
+  const w = s.r * 1.8, h = s.r * 1.4;
+  ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(s.x - w / 2 + 3, s.y - h / 2 + 4, w, h);
+  ctx.fillStyle = '#7a5532'; ctx.fillRect(s.x - w / 2, s.y - h / 2, w, h);
+  ctx.strokeStyle = '#4a3019'; ctx.lineWidth = 2; ctx.strokeRect(s.x - w / 2, s.y - h / 2, w, h);
+  ctx.beginPath(); ctx.moveTo(s.x - w / 2, s.y - h / 2); ctx.lineTo(s.x + w / 2, s.y + h / 2); ctx.moveTo(s.x + w / 2, s.y - h / 2); ctx.lineTo(s.x - w / 2, s.y + h / 2); ctx.stroke();
+}
+function drawPost(s) {
+  ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(s.x, s.y + 3, s.r * 1.2, s.r * 0.5, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#6b6252'; ctx.fillRect(s.x - s.r * 0.6, s.y - s.r * 2.2, s.r * 1.2, s.r * 2.2);
+  ctx.fillStyle = '#8f8572'; ctx.fillRect(s.x - s.r * 0.8, s.y - s.r * 2.4, s.r * 1.6, s.r * 0.4);
+}
 function drawRuinBlock(s) {
   ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(s.x, s.y + 4, s.r * 1.1, s.r * 0.45, 0, 0, TAU); ctx.fill();
   ctx.fillStyle = '#6e685c'; ctx.fillRect(s.x - s.r, s.y - s.r * 1.3, s.r * 2, s.r * 1.6);
@@ -392,6 +404,10 @@ function draw(now) {
   const WW = world ? world.w : 2400, WH = world ? world.h : 1600;
   // the grass field and the forest floor
   ctx.fillStyle = groundTile || '#6f8e45'; ctx.fillRect(0, 0, WW, WH);
+  if (world && world.zone) { const Z = world.zone; ctx.fillStyle = '#4a3a26'; ctx.fillRect(Z.x, Z.y, Z.w, Z.h);
+    ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 2; ctx.beginPath();
+    for (let x = Z.x; x <= Z.x + Z.w; x += 60) { ctx.moveTo(x, Z.y); ctx.lineTo(x, Z.y + Z.h); }
+    for (let y = Z.y; y <= Z.y + Z.h; y += 60) { ctx.moveTo(Z.x, y); ctx.lineTo(Z.x + Z.w, y); } ctx.stroke(); }
   if (world) { ctx.fillStyle = forestTile || '#2f4a2c'; ctx.fillRect(world.forest.x, world.forest.y, world.forest.w, world.forest.h);
     ctx.strokeStyle = 'rgba(20,30,15,.5)'; ctx.lineWidth = 3; ctx.setLineDash([10, 8]); ctx.strokeRect(world.forest.x, world.forest.y, world.forest.w, world.forest.h); ctx.setLineDash([]); }
   ctx.strokeStyle = '#3f4a2e'; ctx.lineWidth = 8; ctx.strokeRect(0, 0, WW, WH);
@@ -401,7 +417,7 @@ function draw(now) {
   const left = -ox - 200, right = -ox + W + 200, top = -oy - 300, bottom = -oy + H + 200;
   const seen = (x, y) => x > left && x < right && y > top && y < bottom;
   if (world) {
-    for (const s of world.solids) if (seen(s.x, s.y)) items.push({ y: s.y, fn: () => s.kind === 'tree' ? drawTree(s) : drawRuinBlock(s) });
+    for (const s of world.solids) if (seen(s.x, s.y)) items.push({ y: s.y, fn: () => s.kind === 'tree' ? drawTree(s) : s.kind === 'crate' ? drawCrate(s) : s.kind === 'post' ? drawPost(s) : drawRuinBlock(s) });
     for (const a of world.anchors) if (seen(a.x, a.y)) {
       const lit = hookTarget() === a;
       items.push({ y: a.y, fn: () => a.kind === 'pillar' ? drawPillar(a, lit) : drawRuinTower(a, lit) });

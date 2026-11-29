@@ -88,6 +88,7 @@ function buildWorld(seed) {
     for (let gy = FOREST.y; gy < FOREST.y + FOREST.h; gy += 64) {
       if (rng() < 0.4) continue;
       const x = gx + 10 + rng() * 44, y = gy + 10 + rng() * 44;
+      if (y > 720 && y < 880) continue;        // a corridor through the forest to the single-player map on the right
       if (x < WORLD.w - 40 && y < WORLD.h - 40) solids.push({ x: round(x), y: round(y), r: 22 + round(rng() * 6), kind: 'tree' });
     }
   }

@@ -12,6 +12,7 @@ const http = require('http'), fs = require('fs'), path = require('path'), crypto
 const { loadGame, replayRun } = require('./replay.js');
 const { decodeBody } = require('./codec.js');
 const { Room } = require('./room.js');
+const { ArenaRoom } = require('./arena_room.js');
 const { Relay } = require('./relay.js');
 
 const PORT = +(process.env.PORT || 8787);
@@ -42,7 +43,7 @@ const state = { arenas: {}, tokens: {}, board: {}, lastSubmit: {}, jobs: {}, roo
 const peerId = (token) => crypto.createHash('sha256').update(String(token)).digest('hex').slice(0, 12);
 // the shared arena of a room: made once per room, from the room's seed
 function roomFor(A) {
-  if (!state.rooms[A.id]) state.rooms[A.id] = new Room(A.seed, Date.now(), peerId);
+  if (!state.rooms[A.id]) state.rooms[A.id] = new ArenaRoom(A.seed, Date.now(), peerId);
   return state.rooms[A.id];
 }
 // small clean-up of what a player reports about how they move (other players only draw it, nothing is scored from it)
