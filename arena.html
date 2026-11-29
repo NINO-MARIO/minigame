@@ -435,8 +435,9 @@ function draw(now) {
   }
   if (TOUCH && !joy.on && performance.now() - LOADED_AT < 14000) {
     ctx.save(); ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.font = '13px system-ui, sans-serif';
-    ctx.textAlign = 'left'; ctx.fillText('แตะครึ่งซ้ายค้างเพื่อเดิน', 16, H - 92);
-    ctx.textAlign = 'right'; ctx.fillText('กดค้างปุ่มตะขอแล้วลากเพื่อเล็ง ปล่อยเพื่อยิง', W - 16, H - 22);
+    ctx.textAlign = 'left'; ctx.fillText('แตะครึ่งซ้ายค้างเพื่อเดิน', 16, H - 190);
+    if (W >= 600) { ctx.textAlign = 'right'; ctx.fillText('กดค้างปุ่มตะขอแล้วลากเพื่อเล็ง ปล่อยเพื่อยิง', W - 16, H - 22); }
+    else { ctx.textAlign = 'left'; ctx.fillText('กดค้างปุ่มตะขอแล้วลากเพื่อเล็ง', 16, H - 168); }
     ctx.restore();
   }
   if ((hookHold || swingHold) && me && !me.dead) {
