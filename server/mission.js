@@ -1,0 +1,64 @@
+// The shared mission: one single-player engine per seed, on the server. Every player who joined that seed is a body
+// in it; the zombies are the same for all of them. Each player's body is reported by that player; the server runs
+// the zombies, applies the hits, and credits swings to the player who landed them.
+const { SoloRoom, STEP } = require('./solo_host.js');
+const MAX_STEPS = 40;               // at most this many steps per request (keeps one slow request from freezing the room)
+
+class Mission {
+  constructor(seed, now) {
+    this.engine = new SoloRoom(seed);
+    this.acc = 0; this.last = now; this.wall = now;
+    this.bodies = new Map();        // token -> { body, seenAt, swingSeq, name }
+    this.nextZid = 1; this.zids = new WeakMap();
+  }
+
+  // a player's report: where the body is, its aim, and whether it swung since last time
+  sync(token, name, data, now) {
+    let rec = this.bodies.get(token);
+    if (!rec) {
+      rec = { body: this.engine.body(token, 1200, 800), seenAt: now, swingSeq: 0, name: String(name || '').slice(0, 20) };
+      this.bodies.set(token, rec);
+    }
+    rec.seenAt = now;
+    const b = rec.body;
+    if (Number.isFinite(+data.x)) b.x = Math.max(0, Math.min(1800, +data.x));
+    if (Number.isFinite(+data.y)) b.y = Math.max(0, Math.min(1200, +data.y));
+    if (Number.isFinite(+data.aim)) b.aim = +data.aim;
+    this.advance(now);
+    const swing = Number.isFinite(+data.swing) ? +data.swing : rec.swingSeq;
+    if (swing > rec.swingSeq) { rec.swingSeq = swing; this.engine.swing(b, b.aim); }
+    return this.view(token);
+  }
+
+  // time moves only when someone talks to the room (no timers)
+  advance(now) {
+    this.wall = now;
+    this.acc += Math.max(0, now - this.last) / 1000; this.last = now;
+    let n = 0;
+    const alive = () => [...this.bodies.values()].filter(r => now - r.seenAt < 8000).map(r => r.body);
+    while (this.acc >= STEP && n < MAX_STEPS) { this.engine.tick(alive(), STEP); this.acc -= STEP; n++; }
+    if (n === MAX_STEPS) this.acc = 0;
+    for (const [tok, r] of this.bodies) if (now - r.seenAt >= 8000) this.bodies.delete(tok);
+  }
+
+  zombies() {
+    const G = this.engine.o.G;
+    return G.zs.filter(z => !z.dead).map(z => {
+      if (!this.zids.has(z)) this.zids.set(z, this.nextZid++);
+      return { id: this.zids.get(z), key: z.T.name, x: Math.round(z.x), y: Math.round(z.y), hp: z.hp, r: Math.round(z.r), f: z.flash > 0 ? 1 : 0 };
+    });
+  }
+
+  view(token) {
+    const G = this.engine.o.G, rec = this.bodies.get(token);
+    const mine = rec ? rec.body : null;
+    return {
+      wave: G.wave, left: G.zs.filter(z => !z.dead).length + G.toSpawn,
+      zombies: this.zombies(),
+      you: mine ? { hp: Math.round(mine.hp), kills: mine.kills, score: mine.score, x: Math.round(mine.x), y: Math.round(mine.y) } : null,
+      players: [...this.bodies.values()].map(r => ({ name: r.name, x: Math.round(r.body.x), y: Math.round(r.body.y), hp: Math.round(r.body.hp), kills: r.body.kills, score: r.body.score })),
+    };
+  }
+}
+
+module.exports = { Mission };

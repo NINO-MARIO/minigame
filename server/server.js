@@ -8,6 +8,7 @@
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { loadGame, replayRun } = require('./replay.js');
 const { decodeBody } = require('./codec.js');
+const { Mission } = require('./mission.js');
 
 const PORT = +(process.env.PORT || 8787);
 const GAME_HTML = process.env.GAME_HTML || path.join(__dirname, '..', 'minigame.html');
@@ -32,7 +33,7 @@ const CAPACITY = 40;                  // players per arena before the next one o
 const MAX_STEPS = 8 * 60 * 60;        // a run cannot be longer than 8 minutes of game time
 const SUBMIT_GAP = 3000;              // ms between submissions from one player
 
-const state = { arenas: {}, tokens: {}, board: {}, lastSubmit: {}, jobs: {} };
+const state = { arenas: {}, tokens: {}, board: {}, lastSubmit: {}, jobs: {}, missions: {} };
 // a public id for a player in the arena: a hash of the secret token, so the token itself never leaves the server
 const peerId = (token) => crypto.createHash('sha256').update(String(token)).digest('hex').slice(0, 12);
 // small clean-up of what a player reports about how they move (other players only draw it, nothing is scored from it)
@@ -140,6 +141,15 @@ const server = http.createServer(async (req, res) => {
       state.tokens[token] = { arena: A.id, name, pid };
       A.players[token] = { name, seen: Date.now(), x: 0, y: 0, hp: 100, wave: 0, kills: 0, score: 0 };
       return send(res, 200, { arena: A.id, seed: A.seed, token, name, players: Object.keys(A.players).length });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/mission/sync') {
+      // the shared mission of this run's seed: report your body, get the zombies and your numbers back
+      const b = await readBody(req).catch(() => ({}));
+      const tok = state.tokens[b.token];
+      if (!tok || tok.arena !== b.arena) return send(res, 403, { ok: false });
+      const A = state.arenas[b.arena];
+      const mission = state.missions[A.id] || (state.missions[A.id] = new Mission(A.seed, Date.now()));
+      return send(res, 200, mission.sync(peerId(b.token), tok.name, b, Date.now()));
     }
     if (req.method === 'POST' && url.pathname === '/api/presence') {
       const b = await readBody(req).catch(() => ({}));
