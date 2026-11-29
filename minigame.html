@@ -2812,9 +2812,44 @@ const RUN = { seed: null, arena: null, submitUrl: null, token: null, api: null }
   if (qs.get('seed') === null || !qs.get('api')) return;
   RUN.api = qs.get('api').replace(/\/$/, ''); RUN.arena = qs.get('arena'); RUN.token = qs.get('token');
   RUN.seed = parseInt(qs.get('seed'), 10) >>> 0; RUN.submitUrl = RUN.api + '/api/submit';
+  RUN.online = true;   // the zombies are the server's, shared by everyone on this seed
   presenceTick();
   setInterval(presenceTick, 120);      // about 8 times a second: less delay than before
 })();
+// ---- online: the zombies, the waves, the hits and the score come from the server (one engine per seed).
+// This game moves the body, reports it, and shows the zombies the server sends.
+const onlineZ = { map: new Map(), last: 0, busy: false, swingSeq: 0, prevMode: 'ground' };
+function onlineSync(now) {
+  if (onlineZ.busy || now - onlineZ.last < 100 || !G.p) return;
+  onlineZ.last = now; onlineZ.busy = true;
+  const p = G.p;
+  fetch(RUN.api + '/api/mission/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ arena: RUN.arena, token: RUN.token, x: p.x, y: p.y, aim: p.aim, swing: onlineZ.swingSeq }) })
+    .then(r => (r.ok ? r.json() : null)).then(j => { if (j) applyMission(j); })
+    .catch(() => {}).finally(() => { onlineZ.busy = false; });
+}
+function applyMission(j) {
+  G.wave = j.wave;
+  if (j.you) { G.p.hp = j.you.hp; G.kills = j.you.kills; G.score = j.you.score; }
+  const next = new Map();
+  G.zs = (j.zombies || []).filter(sv => ZT[sv.key]).map(sv => {
+    const prev = onlineZ.map.get(sv.id);
+    const facing = prev && (sv.x !== prev.x || sv.y !== prev.y) ? Math.atan2(sv.y - prev.y, sv.x - prev.x) : (prev ? prev.facing : 0);
+    const phase = prev ? prev.phase + Math.hypot(sv.x - (prev ? prev.x : sv.x), sv.y - (prev ? prev.y : sv.y)) * 0.11 : rnd(0, TAU);
+    const z = { T: ZT[sv.key], key: sv.key, x: sv.x, y: sv.y, r: sv.r, hp: sv.hp, facing, phase, cd: 0.3, atk: 0, dead: false, dt: 0,
+      flash: sv.f ? 0.15 : 0, kx: 0, ky: 0, sid: sv.id };
+    next.set(sv.id, { x: sv.x, y: sv.y, facing, phase });
+    return z;
+  });
+  onlineZ.map = next;
+}
+function onlineStep() {
+  G.toSpawn = 0; G.waveDone = true; G.nextWaveT = 1e9;   // the server runs the waves
+  G.p.inv = 1;                                          // the body is hit by the server's zombies, not by this copy
+  // every swing this body starts (checked each step, so a quick tap is not missed) is sent to the server
+  if (G.p.mode === 'windup' && onlineZ.prevMode !== 'windup') onlineZ.swingSeq++;
+  onlineZ.prevMode = G.p.mode;
+}
 // what other players see of you: where you are, how you move, and the hook or claw you hold
 function peerBody(p, G) {
   const fly = !!(p.attach || p.glide > 0);
@@ -2929,7 +2964,8 @@ function frame(now) {
   const dt = Math.min(0.25, Math.max(0, (now - last) / 1000));
   last = now; clock += dt; acc += dt;
   let n = 0;
-  while (acc >= STEP && n < 6) { updateStep(); acc -= STEP; n++; }
+  if (RUN.online) onlineSync(now);
+  while (acc >= STEP && n < 6) { if (RUN.online) onlineStep(); updateStep(); acc -= STEP; n++; }
   if (n === 6) acc = 0;
   render(clock); updateHUD(false);
   requestAnimationFrame(frame);

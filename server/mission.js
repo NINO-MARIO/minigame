@@ -24,6 +24,9 @@ class Mission {
     if (Number.isFinite(+data.x)) b.x = Math.max(0, Math.min(1800, +data.x));
     if (Number.isFinite(+data.y)) b.y = Math.max(0, Math.min(1200, +data.y));
     if (Number.isFinite(+data.aim)) b.aim = +data.aim;
+    // a body that is down comes back at full health after 3 seconds
+    if (b.hp <= 0) { rec.deadAt = rec.deadAt || now; if (now - rec.deadAt > 3000) { b.hp = 100; rec.deadAt = 0; } }
+    else rec.deadAt = 0;
     this.advance(now);
     const swing = Number.isFinite(+data.swing) ? +data.swing : rec.swingSeq;
     if (swing > rec.swingSeq) { rec.swingSeq = swing; this.engine.swing(b, b.aim); }
