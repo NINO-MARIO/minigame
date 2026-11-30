@@ -2819,7 +2819,7 @@ const RUN = { seed: null, arena: null, submitUrl: null, token: null, api: null }
 // ---- online: the zombies, the waves, the hits and the score come from the server (one engine per seed).
 // This game moves the body, reports it, and eases every zombie toward the place the server last gave it, every frame,
 // so they glide at the screen's rate instead of jumping at the network's rate.
-const onlineZ = { seen: new Map(), last: 0, busy: false, swingSeq: 0, prevMode: 'ground' };
+const onlineZ = { seen: new Map(), last: 0, busy: false, swingSeq: 0, prevMode: 'ground', score: 0, kills: 0 };
 const ONLINE_SYNC_MS = 100;            // 10 times a second; the zombies glide between these, the body is predicted here
 function onlineSync(now) {
   if (onlineZ.busy || now - onlineZ.last < ONLINE_SYNC_MS || !G.p) return;
@@ -2837,7 +2837,7 @@ function applyMission(j) {
   let line = document.getElementById('arenaLine');
   if (!line) { line = document.createElement('div'); line.id = 'arenaLine'; line.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:8px;z-index:5;font:600 12px system-ui,sans-serif;color:#cfe9ff;text-shadow:0 1px 2px #000;pointer-events:none;white-space:nowrap'; document.body.appendChild(line); }
   if (Array.isArray(j.players)) line.textContent = 'สนาม ' + RUN.arena + ' · ผู้เล่นตอนนี้ ' + j.players.length + ' คน';
-  if (j.you) { G.p.hp = j.you.hp; G.kills = j.you.kills; G.score = j.you.score; }
+  if (j.you) { G.p.hp = j.you.hp; onlineZ.kills = j.you.kills; onlineZ.score = j.you.score; G.kills = j.you.kills; G.score = j.you.score; }
   const keep = new Set(); const list = [];
   for (const sv of (j.zombies || [])) {
     if (!ZT[sv.key]) continue;
@@ -2870,6 +2870,8 @@ function onlinePre() {
   onlineZ.prevMode = G.p.mode;
   onlinePre_ = new Map(G.zs.map(z => [z.sid, [z.x, z.y]]));
   onlineKeep = G.zs.slice();
+  // the score and combo shown are the room's: this copy's own gains (hits give points here) are put back each frame
+  G.score = onlineZ.score; G.kills = onlineZ.kills; G.combo.n = 0; G.combo.t = 0;
 }
 function onlinePost() {
   // the zombies are the server's: nothing this copy did to them this frame counts. Each one eases toward the
@@ -2886,6 +2888,7 @@ function onlinePost() {
     out.push(z);
   }
   G.zs = out;
+  G.score = onlineZ.score; G.kills = onlineZ.kills; G.combo.n = 0; G.combo.t = 0;
 }
 function angDelta(a, b) { let d = a - b; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; return d; }
 // what other players see of you: where you are, how you move, and the hook or claw you hold
