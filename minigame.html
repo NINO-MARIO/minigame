@@ -2825,10 +2825,12 @@ function onlineSync(now) {
   if (onlineZ.busy || now - onlineZ.last < ONLINE_SYNC_MS || !G.p) return;
   onlineZ.last = now; onlineZ.busy = true;
   const p = G.p;
-  fetch(RUN.api + '/api/mission/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+  // a request that hangs (weak signal) is dropped after 700 ms, so the next one goes out at once
+  const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 700);
+  fetch(RUN.api + '/api/mission/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal,
     body: JSON.stringify({ arena: RUN.arena, token: RUN.token, x: p.x, y: p.y, aim: p.aim, swing: onlineZ.swingSeq, atk: p.mode === 'windup' || p.mode === 'spin', peer: peerBody(p, G) }) })
     .then(r => (r.ok ? r.json() : null)).then(j => { if (j) applyMission(j); })
-    .catch(() => {}).finally(() => { onlineZ.busy = false; });
+    .catch(() => {}).finally(() => { clearTimeout(to); onlineZ.busy = false; });
 }
 function applyMission(j) {
   G.wave = j.wave;
