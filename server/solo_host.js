@@ -80,7 +80,8 @@ class SoloRoom {
     anchor.kills += G.kills - k0; anchor.score += G.score - s0; anchor.atkCD = G.atkCD;
     if (G.mode === 'over') G.mode = 'play';
     // every other swinging body gets its own update, its own cooldown and its own points
-    const swingers = alive.filter(b => b !== anchor && (b.mode === 'windup' || b.mode === 'spin'));
+    // every body that is not ready (windup, spin or finish) is stepped, or it would stay stuck in finish for good
+    const swingers = alive.filter(b => b !== anchor && b.mode !== 'ground');
     for (const b of swingers) {
       G.p = b; G.atkCD = b.atkCD || 0;
       const kk = G.kills, ss = G.score;
