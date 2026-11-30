@@ -51,7 +51,7 @@ class SoloRoom {
     const alive = this.bodies.filter(b => b.hp > 0);
     let best = null, bd = Infinity;
     for (const b of alive) { const d = Math.hypot(b.x - z.x, b.y - z.y); if (d < bd) { bd = d; best = b; } }
-    if (best && bd <= 420) { z.tgt = best.id; return best; }
+    if (best && bd <= 700) { z.tgt = best.id; return best; }   // wide enough to see a zombie that spawns on the ring around the players
     if (!z.decoy) z.decoy = { x: z.x, y: z.y, hp: 1e9, inv: 0, attach: null, vx: 0, vy: 0, gas: 0, mode: 'ground', t: 0, facing: 1, visF: 1, aim: 0, spin: 0, spinV: 0, spinTick: 0, glide: 0, hitSet: new Set(), walkPh: 0, idleT: 0, moving: 0, ghosts: [], ghostT: 0 };
     z.wa = (z.wa || 0) + 0.7 * STEP;
     const hx = z.home ? z.home.x : (z.home = { x: z.x, y: z.y }).x, hy = z.home.y;

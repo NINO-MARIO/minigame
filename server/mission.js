@@ -37,6 +37,8 @@ class Mission {
     this.advance(now);
     const swing = Number.isFinite(+data.swing) ? +data.swing : rec.swingSeq;
     if (swing > rec.swingSeq) { rec.swingSeq = swing; this.engine.swing(b, b.aim); }
+    // the player keeps spinning while the attack is held: whenever the room's attack has run out, start the next one
+    else if (data.atk && b.mode === 'ground') this.engine.swing(b, b.aim);
     return this.view(token);
   }
 

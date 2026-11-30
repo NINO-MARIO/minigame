@@ -2826,7 +2826,7 @@ function onlineSync(now) {
   onlineZ.last = now; onlineZ.busy = true;
   const p = G.p;
   fetch(RUN.api + '/api/mission/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ arena: RUN.arena, token: RUN.token, x: p.x, y: p.y, aim: p.aim, swing: onlineZ.swingSeq, peer: peerBody(p, G) }) })
+    body: JSON.stringify({ arena: RUN.arena, token: RUN.token, x: p.x, y: p.y, aim: p.aim, swing: onlineZ.swingSeq, atk: p.mode === 'windup' || p.mode === 'spin', peer: peerBody(p, G) }) })
     .then(r => (r.ok ? r.json() : null)).then(j => { if (j) applyMission(j); })
     .catch(() => {}).finally(() => { onlineZ.busy = false; });
 }
