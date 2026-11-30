@@ -50,7 +50,9 @@ class Mission {
     const alive = () => [...this.bodies.values()].filter(r => now - r.seenAt < 8000).map(r => r.body);
     while (this.acc >= STEP && n < MAX_STEPS) { this.engine.tick(alive(), STEP); this.acc -= STEP; n++; }
     if (n === MAX_STEPS) this.acc = 0;
-    for (const [tok, r] of this.bodies) if (now - r.seenAt >= 8000) this.bodies.delete(tok);
+    // the engine only fights with bodies seen in the last 8 s; a body is kept (score, kills, place) for 10 minutes,
+    // so a short gap never resets a player's numbers
+    for (const [tok, r] of this.bodies) if (now - r.seenAt >= 600000) this.bodies.delete(tok);
   }
 
   zombies() {

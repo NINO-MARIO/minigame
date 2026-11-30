@@ -72,23 +72,25 @@ class SoloRoom {
     const G = this.o.G, TEST = this.o.TEST;
     const alive = bodies.filter(b => b.hp > 0);
     const anchor = alive[0] || bodies[0] || this.body('dummy', 0, 0);
-    G.p = anchor;
-    TEST.override = { mx: 0, my: 0, aim: 0, attack: false, hook: false, boost: false, swing: false, aimDist: null };
-    const before = { k: G.kills, s: G.score };
+    // the anchor's own attack (if it is swinging) runs in the first update, and its points go to it
+    G.p = anchor; G.atkCD = anchor.atkCD || 0;
+    TEST.override = { mx: 0, my: 0, aim: anchor.aim || 0, attack: false, hook: false, boost: false, swing: false, aimDist: null };
+    const k0 = G.kills, s0 = G.score;
     this.o.update(dt);
+    anchor.kills += G.kills - k0; anchor.score += G.score - s0; anchor.atkCD = G.atkCD;
     if (G.mode === 'over') G.mode = 'play';
-    const swingers = bodies.filter(b => b.hp > 0 && (b.mode === 'windup' || b.mode === 'spin'));
+    // every other swinging body gets its own update, its own cooldown and its own points
+    const swingers = alive.filter(b => b !== anchor && (b.mode === 'windup' || b.mode === 'spin'));
     for (const b of swingers) {
       G.p = b; G.atkCD = b.atkCD || 0;
-      const k0 = G.kills, s0 = G.score;
+      const kk = G.kills, ss = G.score;
       TEST.override = { mx: 0, my: 0, aim: b.aim, attack: false, hook: false, boost: false, swing: false, aimDist: null };
       this.o.update(dt);
-      b.kills += G.kills - k0; b.score += G.score - s0;
-      b.atkCD = G.atkCD;
+      b.kills += G.kills - kk; b.score += G.score - ss; b.atkCD = G.atkCD;
       if (G.mode === 'over') G.mode = 'play';
     }
     G.p = anchor;
-    return { kills: G.kills - before.k, score: G.score - before.s, wave: G.wave, left: G.zs.filter(z => !z.dead).length + G.toSpawn };
+    return { kills: G.kills - k0, score: G.score - s0, wave: G.wave, left: G.zs.filter(z => !z.dead).length + G.toSpawn };
   }
   // a swing from a body: the game's own attack runs for it
   swing(b, aim) {
