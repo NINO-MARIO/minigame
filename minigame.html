@@ -2813,6 +2813,7 @@ const RUN = { seed: null, arena: null, submitUrl: null, token: null, api: null }
   RUN.api = qs.get('api').replace(/\/$/, ''); RUN.arena = qs.get('arena'); RUN.token = qs.get('token');
   RUN.seed = parseInt(qs.get('seed'), 10) >>> 0; RUN.submitUrl = RUN.api + '/api/submit';
   RUN.online = true;   // the zombies are the server's, shared by everyone on this seed
+  const pb = document.getElementById('pauseBtn'); if (pb) pb.style.display = 'none';   // no pause button online
   presenceTick();
   setInterval(presenceTick, 120);      // about 8 times a second: less delay than before
 })();
@@ -2980,7 +2981,8 @@ function finishRun() {
     }).catch(() => setTimeout(() => poll(id, k + 1), 300));
   }
 }
-function pauseGame() { if (G.mode !== 'play') return; G.mode = 'pause'; mouseAtk = mouseHook = false; atkIds.clear(); hookIds.clear(); show('pause', true); }
+// online there is no pause: the room keeps going
+function pauseGame() { if (RUN.online || G.mode !== 'play') return; G.mode = 'pause'; mouseAtk = mouseHook = false; atkIds.clear(); hookIds.clear(); show('pause', true); }
 function resumeGame() { if (G.mode !== 'pause') return; G.mode = 'play'; show('pause', false); }
 document.getElementById('startBtn').addEventListener('click', startGame);
 document.getElementById('againBtn').addEventListener('click', startGame);
