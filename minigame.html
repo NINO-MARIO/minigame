@@ -2840,6 +2840,8 @@ function applyMission(j) {
   if (!line) { line = document.createElement('div'); line.id = 'arenaLine'; line.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:8px;z-index:5;font:600 12px system-ui,sans-serif;color:#cfe9ff;text-shadow:0 1px 2px #000;pointer-events:none;white-space:nowrap'; document.body.appendChild(line); }
   if (Array.isArray(j.players)) line.textContent = 'สนาม ' + RUN.arena + ' · ผู้เล่นตอนนี้ ' + j.players.length + ' คน';
   if (j.you) { G.p.hp = j.you.hp; onlineZ.kills = j.you.kills; onlineZ.score = j.you.score; G.kills = j.you.kills; G.score = j.you.score; }
+  // the zombies on this copy are the game's own: they walk, push and die here as in the single-player game.
+  // The room only tells us the truth about each one: its health (and so its death) and, when it has drifted, where it is.
   const keep = new Set(); const list = [];
   onlineZ.dying = onlineZ.dying.filter(z => !z.corpse);
   for (const sv of (j.zombies || [])) {
@@ -2850,71 +2852,48 @@ function applyMission(j) {
       rec = { z: { T: ZT[sv.key], key: sv.key, x: sv.x, y: sv.y, r: sv.r, hp: sv.hp, facing: 0, phase: rnd(0, TAU), cd: 0.3, atk: 0, dead: false, dt: 0, flash: 0, kx: 0, ky: 0, sid: sv.id }, tx: sv.x, ty: sv.y };
       onlineZ.seen.set(sv.id, rec);
     }
-    // the server says it lost hp: this copy shows the hit (blood, a shove) the way the single-player game does
-    if (rec.hp !== undefined && sv.hp < rec.hp) {
-      spawnBlood(sv.x, sv.y, 4, 0.8);
-      const dx = sv.x - G.p.x, dy = sv.y - G.p.y, d = Math.hypot(dx, dy) || 1;
-      rec.kick = { x: (dx / d) * 46, y: (dy / d) * 46 };
-    }
-    const dx = sv.x - rec.tx, dy = sv.y - rec.ty, moved = Math.hypot(dx, dy);
-    if (moved > 0.5) { rec.facingT = Math.atan2(dy, dx); rec.phaseT = (rec.phaseT || 0) + moved * 0.11; }
-    rec.tx = sv.x; rec.ty = sv.y;
-    rec.hp = sv.hp; rec.r = sv.r; rec.flash = sv.f ? 0.15 : 0;      // the server's numbers, kept apart from the display object
-    list.push(rec.z);
+    rec.tx = sv.x; rec.ty = sv.y; rec.hp = sv.hp;
+    const z = rec.z;
+    if (z.dead) { if (!z.corpse) onlineZ.dying.push(z); onlineZ.seen.delete(sv.id); continue; }   // already dying here
+    // the room has less health than this copy: take the room's, and show the hit
+    if (sv.hp < z.hp) { z.hp = sv.hp; spawnBlood(z.x, z.y, 4, 0.8); }
+    list.push(z);
   }
-  // a zombie that left the server's list was killed: this copy plays the game's own death (cut, gore, corpse)
+  // a zombie the room no longer has was killed there: this copy shows the death unless it already died here
   for (const id of [...onlineZ.seen.keys()]) {
     if (keep.has(id)) continue;
     const rec = onlineZ.seen.get(id); onlineZ.seen.delete(id);
     if (!rec.z.dead) {
-      // the death is shown here; its points and kill count are the room's, so they are not added on this copy
       const a = G.p.aim, sc = G.score, kl = G.kills;
       killZombie(rec.z, { x: rec.z.x, y: rec.z.y, vx: Math.cos(a), vy: Math.sin(a) });
       G.score = sc; G.kills = kl;
     }
-    onlineZ.dying.push(rec.z);
+    if (!rec.z.corpse) onlineZ.dying.push(rec.z);
   }
-  G.zs = list.concat(onlineZ.dying);
+  G.zs = list.concat(onlineZ.dying.filter(z => !list.includes(z)));
 }
-let onlinePre_ = new Map();          // zombie id -> the place it had before this frame's local step
-let onlineKeep = [];                 // the zombie objects of this frame, kept even if the local step drops one
 function onlinePre() {
   G.toSpawn = 0; G.waveDone = true; G.nextWaveT = 1e9;   // the server runs the waves
-  G.p.inv = 0;                                          // no blink: the body is hit by the server's zombies, not by this copy
-  // this copy cannot hurt the body or kill a zombie: contact is held off, and no zombie can reach 0 hp here
-  // (so no local kill, no local combo, no local score); the server's numbers are what the screen shows
-  for (const z of G.zs) { z.cd = 1; z.hp = 1e9; }
+  G.p.inv = 0;                                          // no blink: the body is only hit by the server's zombies
+  // contact does not hurt this copy's body (the room hurts it); everything else about the zombies is the game's own
+  for (const z of G.zs) z.cd = 1;
   G.combo.n = 0; G.combo.t = 0;                          // the combo counts this copy's hits; online it stays off until the server counts it
   // every swing this body starts (checked each step, so a quick tap is not missed) is sent to the server
   if (G.p.mode === 'windup' && onlineZ.prevMode !== 'windup') onlineZ.swingSeq++;
   onlineZ.prevMode = G.p.mode;
-  onlinePre_ = new Map(G.zs.map(z => [z.sid, [z.x, z.y]]));
-  onlineKeep = G.zs.slice();
-  // the score and combo shown are the room's: this copy's own gains (hits give points here) are put back each frame
-  G.score = onlineZ.score; G.kills = onlineZ.kills; G.combo.n = 0; G.combo.t = 0;
 }
 function onlinePost() {
-  // the zombies are the server's: nothing this copy did to them this frame counts. Each one eases toward the
-  // place the server last gave it, keeps the server's health and flash, and is never dropped by a local step.
-  const k = 1 - Math.exp(-STEP * 16);
-  const out = [];
-  for (const z of onlineKeep) {
-    // a zombie that died here plays its death (the game's own animation) until it becomes a corpse
-    if (z.dead) { if (!z.corpse) out.push(z); continue; }
-    const rec = onlineZ.seen.get(z.sid); if (!rec) continue;
-    const pre = onlinePre_.get(z.sid) || [rec.tx, rec.ty];
-    // the shove from a hit fades out; it is added on top of the eased place, never sent back
-    const kk = rec.kick ? Math.exp(-STEP * 12) : 0;
-    z.x = pre[0] + (rec.tx - pre[0]) * k + (rec.kick ? rec.kick.x : 0);
-    z.y = pre[1] + (rec.ty - pre[1]) * k + (rec.kick ? rec.kick.y : 0);
-    if (rec.kick) { rec.kick.x *= kk; rec.kick.y *= kk; if (Math.abs(rec.kick.x) + Math.abs(rec.kick.y) < 0.2) rec.kick = null; }
-    if (rec.facingT !== undefined) z.facing = z.facing + angDelta(rec.facingT, z.facing) * k;
-    z.phase = rec.phaseT !== undefined ? rec.phaseT : z.phase;
-    z.hp = rec.hp; z.flash = rec.flash; z.kx = 0; z.ky = 0; z.cd = 1;
-    out.push(z);
-  }
-  G.zs = out;
+  // points and kills are the room's: whatever this copy added during the step is put back
   G.score = onlineZ.score; G.kills = onlineZ.kills; G.combo.n = 0; G.combo.t = 0;
+  // a zombie the room places elsewhere is nudged toward it gently; far off, it is placed there at once
+  const c = 1 - Math.exp(-STEP * 3);
+  for (const z of G.zs) {
+    if (z.dead) continue;
+    const rec = onlineZ.seen.get(z.sid); if (!rec) continue;
+    const dx = rec.tx - z.x, dy = rec.ty - z.y, e = Math.hypot(dx, dy);
+    if (e > 150) { z.x = rec.tx; z.y = rec.ty; }
+    else if (e > 24) { z.x += dx * c; z.y += dy * c; }
+  }
 }
 function angDelta(a, b) { let d = a - b; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; return d; }
 // what other players see of you: where you are, how you move, and the hook or claw you hold
