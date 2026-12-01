@@ -33,7 +33,7 @@ const CAPACITY = 40;                  // players per arena before the next one o
 const MAX_STEPS = 8 * 60 * 60;        // a run cannot be longer than 8 minutes of game time
 const SUBMIT_GAP = 3000;              // ms between submissions from one player
 
-const state = { arenas: {}, tokens: {}, board: {}, lastSubmit: {}, jobs: {}, missions: {} };
+const state = { arenas: {}, tokens: {}, board: {}, lastSubmit: {}, jobs: {}, missions: {}, accounts: {}, sessions: {} };
 // a public id for a player in the arena: a hash of the secret token, so the token itself never leaves the server
 const peerId = (token) => crypto.createHash('sha256').update(String(token)).digest('hex').slice(0, 12);
 // small clean-up of what a player reports about how they move (other players only draw it, nothing is scored from it)
@@ -57,7 +57,7 @@ function kick() {
     setImmediate(step);
   });
 }
-try { Object.assign(state.board, JSON.parse(fs.readFileSync(DATA, 'utf8')).board || {}); } catch (e) { /* first run */ }
+try { const d = JSON.parse(fs.readFileSync(DATA, 'utf8')); Object.assign(state.board, d.board || {}); Object.assign(state.accounts, d.accounts || {}); } catch (e) { /* first run */ }
 // Scores survive a restart when an outside store is set (STORE_URL, and STORE_KEY if the store needs a key).
 // The store is any HTTP service that answers GET with {"board": {...}} and accepts PUT with the same body.
 // On Render's free plan the local disk is erased on restart, so set STORE_URL there to keep the leaderboard.
@@ -65,16 +65,16 @@ const STORE_URL = process.env.STORE_URL || '', STORE_KEY = process.env.STORE_KEY
 const storeHeaders = () => Object.assign({ 'Content-Type': 'application/json' }, STORE_KEY ? { Authorization: 'Bearer ' + STORE_KEY } : {});
 async function loadStore() {
   if (!STORE_URL) return;
-  try { const r = await fetch(STORE_URL, { headers: storeHeaders() }); const j = await r.json(); Object.assign(state.board, j.board || {}); console.log('scores loaded from store: ' + Object.keys(state.board).length); }
+  try { const r = await fetch(STORE_URL, { headers: storeHeaders() }); const j = await r.json(); Object.assign(state.board, j.board || {}); Object.assign(state.accounts, j.accounts || {}); console.log('scores loaded from store: ' + Object.keys(state.board).length); }
   catch (e) { console.log('store not read (' + e.message + '), starting with an empty board'); }
 }
 let saveTimer = null;
 function saveData() {
-  try { fs.writeFileSync(DATA, JSON.stringify({ board: state.board })); } catch (e) { /* read-only disk: keep in memory */ }
+  try { fs.writeFileSync(DATA, JSON.stringify({ board: state.board, accounts: state.accounts })); } catch (e) { /* read-only disk: keep in memory */ }
   if (!STORE_URL || saveTimer) return;
   saveTimer = setTimeout(async () => {
     saveTimer = null;
-    try { await fetch(STORE_URL, { method: 'PUT', headers: storeHeaders(), body: JSON.stringify({ board: state.board }) }); }
+    try { await fetch(STORE_URL, { method: 'PUT', headers: storeHeaders(), body: JSON.stringify({ board: state.board, accounts: state.accounts }) }); }
     catch (e) { console.log('store not saved (' + e.message + ')'); }
   }, 1000);
 }
@@ -142,7 +142,8 @@ const server = http.createServer(async (req, res) => {
         if (liveCount(A) >= CAPACITY) return send(res, 409, { ok: false, error: 'room full' });
       } else A = openArena();
       // the name is the identity in a room: one name, one player. Only a name that nobody active in this room holds can be used.
-      const name = String(body.name || '').trim().slice(0, 16) || 'ผู้เล่น';
+      const account = state.sessions[String(body.session || '')];
+      const name = account ? state.accounts[account].name : (String(body.name || '').trim().slice(0, 16) || 'ผู้เล่น');
       const now = Date.now();
       const taken = Object.keys(A.players).some(t => t && state.tokens[t] && state.tokens[t].name === name && now - A.players[t].seen < 8000);
       if (taken) return send(res, 409, { ok: false, error: 'name taken' });
@@ -152,6 +153,35 @@ const server = http.createServer(async (req, res) => {
       state.tokens[token] = { arena: A.id, name, pid, id };
       A.players[token] = { name, seen: now, x: 0, y: 0, hp: 100, wave: 0, kills: 0, score: 0 };
       return send(res, 200, { arena: A.id, seed: A.seed, token, name, id, players: Object.keys(A.players).length });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/account') {
+      // one form: a new id registers it, an existing id logs in with its password
+      const b = await readBody(req).catch(() => ({}));
+      const id = String(b.id || '').trim(), pw = String(b.password || '');
+      if (!/^[\u0E00-\u0E7Fa-zA-Z0-9_]{2,16}$/.test(id)) return send(res, 400, { ok: false, error: 'ชื่อไอดีใช้ได้ 2–16 ตัว (ไทย อังกฤษ ตัวเลข _)' });
+      if (pw.length < 4 || pw.length > 64) return send(res, 400, { ok: false, error: 'รหัสผ่านต้องยาว 4–64 ตัว' });
+      const key = id.toLowerCase();
+      const acc = state.accounts[key];
+      if (acc) {
+        const h = crypto.scryptSync(pw, acc.salt, 32).toString('hex');
+        if (h !== acc.hash) return send(res, 403, { ok: false, error: 'รหัสผ่านไม่ถูกต้อง' });
+      } else {
+        const salt = crypto.randomBytes(16).toString('hex');
+        state.accounts[key] = { name: id, salt, hash: crypto.scryptSync(pw, salt, 32).toString('hex'), created: Date.now() };
+        saveData();
+      }
+      const session = crypto.randomBytes(24).toString('hex');
+      state.sessions[session] = key;
+      return send(res, 200, { ok: true, session, name: state.accounts[key].name, created: !acc });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/logout') {
+      const b = await readBody(req).catch(() => ({}));
+      if (b.session) delete state.sessions[b.session];
+      return send(res, 200, { ok: true });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/account') {
+      const key = state.sessions[url.searchParams.get('session') || ''];
+      return send(res, 200, key ? { ok: true, name: state.accounts[key].name } : { ok: false });
     }
     if (req.method === 'GET' && url.pathname === '/api/arenas') {
       // the rooms with players in them right now, the fullest first, with the number playing

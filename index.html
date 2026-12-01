@@ -32,6 +32,17 @@
   .tags{display:flex;gap:18px;color:var(--mut);font-size:13px;margin-bottom:22px}
   .cta{display:flex;justify-content:space-between;align-items:center;width:100%;background:var(--orange);color:#15110b;border:0;padding:17px 20px;font-size:17px;font-weight:700;clip-path:polygon(0 0,100% 0,100% 80%,94% 100%,0 100%)}
   .cta:hover{filter:brightness(1.07)}
+  .auth-btn{margin-left:auto;background:none;border:1px solid #6b7262;color:var(--txt);padding:6px 12px;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:50}
+  .modal[hidden]{display:none}
+  .modal-box{background:#12160f;border:1px solid #33402c;padding:18px;width:min(92vw,340px);display:flex;flex-direction:column;gap:10px}
+  .modal-box h3{margin:0;font-size:17px}
+  .modal-box .hint{margin:0;color:var(--mut);font-size:12px;line-height:1.5}
+  .modal-box input{background:#0c0e0a;border:1px solid #33402c;color:var(--txt);padding:10px;font:inherit}
+  .modal-box button{padding:10px;font:inherit;cursor:pointer;border:1px solid #6b7262;background:none;color:var(--txt)}
+  .modal-box button.primary{background:var(--orange);color:#15110b;border:0;font-weight:700}
+  .modal-box button[hidden]{display:none}
+  #authMsg{color:#f4b28a;font-size:13px;min-height:1em}
   .cta-online{display:flex;justify-content:space-between;align-items:center;width:100%;margin-top:10px;background:none;color:var(--txt);border:1px solid #6b7262;padding:13px 18px;font-size:15px;cursor:pointer}
   .room-panel{margin-top:10px;border:1px solid #33402c;background:#12160f;padding:12px}
   .room-panel[hidden]{display:none}
@@ -124,6 +135,19 @@
 </style>
 </head>
 <body>
+<div class="modal" id="authModal" hidden>
+  <div class="modal-box">
+    <h3>เข้าสู่ระบบ / สมัคร</h3>
+    <p class="hint">ไอดีใหม่จะถูกสมัครให้ทันที ไอดีที่มีอยู่แล้วต้องใส่รหัสผ่านให้ถูก หลังจากนั้นทุกครั้งที่เล่นจะใช้ชื่อไอดีนี้</p>
+    <input id="authId" placeholder="ชื่อไอดี (2–16 ตัว)" autocomplete="username">
+    <input id="authPw" type="password" placeholder="รหัสผ่าน (4–64 ตัว)" autocomplete="current-password">
+    <button class="primary" id="authSubmit">บันทึก</button>
+    <button id="authLogout" hidden>ออกจากระบบ</button>
+    <div id="authMsg"></div>
+    <button id="authClose">ปิด</button>
+  </div>
+</div>
+
 <div class="topbar"></div>
 
 <header>
@@ -133,6 +157,7 @@
     <button data-tab="survivor">ผู้รอดชีวิต</button>
     <button data-tab="board">อันดับ</button>
     <button data-tab="settings">ตั้งค่า</button>
+    <button id="authBtn" class="auth-btn">เข้าสู่ระบบ</button>
   </nav>
   <div class="me click" data-click="survivor"><img id="hdrPortrait" src="assets/portrait.png" alt=""><div><b id="hdrName">มิคาสะ อาเคอร์แมน</b><small id="hdrLevel">LEVEL 01</small></div></div>
 </header>
@@ -475,6 +500,41 @@ function playerName() {
   if (!n) { n = 'มิคาสะ' + Math.floor(1000 + Math.random() * 9000); localStorage.setItem('zw_name', n); }
   return n;
 }
+// ---- account: one id and one password; the first use of an id registers it, after that it logs in
+const SESSION_KEY = 'zw_session';
+function getSession() { return localStorage.getItem(SESSION_KEY) || ''; }
+function setAuthUI(name) {
+  document.getElementById('authBtn').textContent = name ? name + ' · ออกจากระบบ' : 'เข้าสู่ระบบ';
+  document.getElementById('authLogout').hidden = !name;
+}
+async function refreshAuth() {
+  const s = getSession(); if (!s) { setAuthUI(null); return; }
+  try { const j = await fetch(API_BASE + '/api/account?session=' + encodeURIComponent(s), { cache: 'no-store' }).then(r => r.json());
+    if (j.ok) setAuthUI(j.name); else { localStorage.removeItem(SESSION_KEY); setAuthUI(null); } } catch (e) { setAuthUI(null); }
+}
+function openAuth() { document.getElementById('authMsg').textContent = ''; document.getElementById('authModal').hidden = false; }
+document.getElementById('authBtn').addEventListener('click', openAuth);
+document.getElementById('authClose').addEventListener('click', () => { document.getElementById('authModal').hidden = true; });
+document.getElementById('authSubmit').addEventListener('click', async () => {
+  const id = document.getElementById('authId').value.trim(), pw = document.getElementById('authPw').value;
+  const msg = document.getElementById('authMsg'); msg.textContent = 'กำลังบันทึก...';
+  try {
+    const r = await fetch(API_BASE + '/api/account', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, password: pw }) });
+    const j = await r.json();
+    if (!r.ok) { msg.textContent = j.error || 'บันทึกไม่สำเร็จ'; return; }
+    localStorage.setItem(SESSION_KEY, j.session); setAuthUI(j.name);
+    msg.textContent = j.created ? 'สมัครและเข้าสู่ระบบแล้ว' : 'เข้าสู่ระบบแล้ว';
+    document.getElementById('authPw').value = '';
+    setTimeout(() => { document.getElementById('authModal').hidden = true; }, 600);
+  } catch (e) { msg.textContent = 'เซิร์ฟเวอร์ยังไม่ตอบ ลองใหม่'; }
+});
+document.getElementById('authLogout').addEventListener('click', async () => {
+  const s = getSession();
+  try { await fetch(API_BASE + '/api/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: s }) }); } catch (e) {}
+  localStorage.removeItem(SESSION_KEY); setAuthUI(null);
+  document.getElementById('authMsg').textContent = 'ออกจากระบบแล้ว เล่นตัวใหม่ได้เลย';
+});
+refreshAuth();
 async function enterArena(room){
   // press start (or pick a room from the online list): join that room, or the open one, then open the game
   const btn = room ? null : document.querySelector('.cta'); const label = btn ? btn.querySelector('span') : null;
@@ -482,7 +542,7 @@ async function enterArena(room){
   if (label) label.textContent = 'กำลังเปิดเซิร์ฟเวอร์... (ครั้งแรกอาจใช้ราว 30 วินาที)';
   try {
     const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 60000);
-    let body = { pid: pid(), name: playerName() }; if (room) body.arena = room;
+    let body = { pid: pid(), name: playerName(), session: getSession() }; if (room) body.arena = room;
     let r = await fetch(API_BASE + '/api/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal });
     let j = await r.json();
     if (r.status === 409 && j.error === 'name taken') {
