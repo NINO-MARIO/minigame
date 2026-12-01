@@ -3008,12 +3008,13 @@ function recordStep(I) {
 }
 // ?fps=1 in the address shows the frame rate and the time between frames, for checking on a phone
 const FPS_ON = typeof location !== 'undefined' && /[?&]fps=1/.test(location.search);
+const BUILD = '509-zombies-solo-style';   // which build is running: shown with ?fps=1, so a test can be matched to the code
 const fpsBox = { t0: 0, n: 0, el: null, worst: 0 };
 function fpsTick(now) {
   if (!FPS_ON) return;
   if (!fpsBox.el) { fpsBox.el = document.createElement('div'); fpsBox.el.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99;font:600 12px monospace;color:#9fd3ff;background:rgba(0,0,0,.55);padding:3px 6px;pointer-events:none'; document.body.appendChild(fpsBox.el); fpsBox.t0 = now; }
   fpsBox.n++; const gap = now - (fpsBox.last || now); fpsBox.last = now; if (gap > fpsBox.worst) fpsBox.worst = gap;
-  if (now - fpsBox.t0 >= 1000) { fpsBox.el.textContent = 'fps ' + fpsBox.n + ' · ช้าสุด ' + Math.round(fpsBox.worst) + ' ms'; fpsBox.n = 0; fpsBox.worst = 0; fpsBox.t0 = now; }
+  if (now - fpsBox.t0 >= 1000) { fpsBox.el.textContent = 'fps ' + fpsBox.n + ' · ช้าสุด ' + Math.round(fpsBox.worst) + ' ms · ' + BUILD; fpsBox.n = 0; fpsBox.worst = 0; fpsBox.t0 = now; }
 }
 function frame(now) {
   fpsTick(now);
