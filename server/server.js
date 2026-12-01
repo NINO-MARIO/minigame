@@ -141,12 +141,17 @@ const server = http.createServer(async (req, res) => {
         if (!A) return send(res, 404, { ok: false, error: 'no such room' });
         if (liveCount(A) >= CAPACITY) return send(res, 409, { ok: false, error: 'room full' });
       } else A = openArena();
+      // the name is the identity in a room: one name, one player. Only a name that nobody active in this room holds can be used.
+      const name = String(body.name || '').trim().slice(0, 16) || 'ผู้เล่น';
+      const now = Date.now();
+      const taken = Object.keys(A.players).some(t => t && state.tokens[t] && state.tokens[t].name === name && now - A.players[t].seen < 8000);
+      if (taken) return send(res, 409, { ok: false, error: 'name taken' });
       const token = crypto.randomBytes(12).toString('hex');
-      const name = String(body.name || 'ผู้รอดชีวิต').slice(0, 20);
-      const pid = String(body.pid || token.slice(0, 12)).slice(0, 40);
-      state.tokens[token] = { arena: A.id, name, pid };
-      A.players[token] = { name, seen: Date.now(), x: 0, y: 0, hp: 100, wave: 0, kills: 0, score: 0 };
-      return send(res, 200, { arena: A.id, seed: A.seed, token, name, players: Object.keys(A.players).length });
+      const id = peerId(A.id + '|' + name);        // the same name gets the same body back: score and place are kept
+      const pid = String(body.pid || '').slice(0, 40);
+      state.tokens[token] = { arena: A.id, name, pid, id };
+      A.players[token] = { name, seen: now, x: 0, y: 0, hp: 100, wave: 0, kills: 0, score: 0 };
+      return send(res, 200, { arena: A.id, seed: A.seed, token, name, id, players: Object.keys(A.players).length });
     }
     if (req.method === 'GET' && url.pathname === '/api/arenas') {
       // the rooms with players in them right now, the fullest first, with the number playing
@@ -161,7 +166,7 @@ const server = http.createServer(async (req, res) => {
       if (!tok || tok.arena !== b.arena) return send(res, 403, { ok: false });
       const A = state.arenas[b.arena];
       const mission = state.missions[A.id] || (state.missions[A.id] = new Mission(A.seed, Date.now()));
-      return send(res, 200, mission.sync(peerId(b.token), tok.name, b, Date.now()));
+      return send(res, 200, mission.sync(tok.id || peerId(A.id + '|' + tok.name), tok.name, b, Date.now()));
     }
     if (req.method === 'POST' && url.pathname === '/api/presence') {
       const b = await readBody(req).catch(() => ({}));

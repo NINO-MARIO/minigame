@@ -469,6 +469,12 @@ function pid() { let p = localStorage.getItem('zw_pid'); if (!p) { p = Math.rand
 // a free host sleeps when nobody visits; the first request can take about 30 seconds to wake it
 function wakeServer(){ return fetch(API_BASE + '/health', { cache: 'no-store' }).then(r => r.ok).catch(() => false); }
 wakeServer();
+// the name is the player's id in a room: it is chosen once and kept on this device, so coming back is the same player
+function playerName() {
+  let n = localStorage.getItem('zw_name');
+  if (!n) { n = 'มิคาสะ' + Math.floor(1000 + Math.random() * 9000); localStorage.setItem('zw_name', n); }
+  return n;
+}
 async function enterArena(room){
   // press start (or pick a room from the online list): join that room, or the open one, then open the game
   const btn = room ? null : document.querySelector('.cta'); const label = btn ? btn.querySelector('span') : null;
@@ -476,9 +482,19 @@ async function enterArena(room){
   if (label) label.textContent = 'กำลังเปิดเซิร์ฟเวอร์... (ครั้งแรกอาจใช้ราว 30 วินาที)';
   try {
     const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 60000);
-    const body = { pid: pid(), name: 'มิคาสะ ' + pid().slice(0, 4) }; if (room) body.arena = room;
-    const r = await fetch(API_BASE + '/api/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal });
-    clearTimeout(to); const j = await r.json();
+    let body = { pid: pid(), name: playerName() }; if (room) body.arena = room;
+    let r = await fetch(API_BASE + '/api/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal });
+    let j = await r.json();
+    if (r.status === 409 && j.error === 'name taken') {
+      // the name is someone else's in this room: choose another, then join again with it
+      const nn = prompt('ชื่อนี้มีคนใช้อยู่ในห้องนี้แล้ว ตั้งชื่อใหม่:', '');
+      if (!nn || !nn.trim()) { clearTimeout(to); if (btn) btn.disabled = false; if (label) label.textContent = 'เริ่มภารกิจ'; return; }
+      localStorage.setItem('zw_name', nn.trim().slice(0, 16));
+      body = { pid: pid(), name: nn.trim().slice(0, 16) }; if (room) body.arena = room;
+      r = await fetch(API_BASE + '/api/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal });
+      j = await r.json();
+    }
+    clearTimeout(to);
     if (!r.ok) { const m = document.getElementById('roomMsg'); if (m) m.textContent = j.error === 'room full' ? 'ห้องนี้เต็มแล้ว ลองห้องอื่น' : 'ไม่พบห้องนี้แล้ว กดรีเฟรช'; if (btn) btn.disabled = false; return; }
     location.href = 'minigame.html?api=' + encodeURIComponent(API_BASE) + '&arena=' + encodeURIComponent(j.arena) + '&seed=' + j.seed + '&token=' + encodeURIComponent(j.token);
   } catch (e) {

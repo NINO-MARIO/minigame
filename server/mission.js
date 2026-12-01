@@ -87,7 +87,7 @@ class Mission {
       zombies: this.zombies(),
       you: mine ? { hp: Math.round(mine.hp), kills: mine.kills, score: mine.score, x: Math.round(mine.x), y: Math.round(mine.y) } : null,
       me: token,
-      players: [...this.bodies.entries()].map(([id, r]) => ({ id, name: r.name, x: Math.round(r.body.x), y: Math.round(r.body.y), hp: Math.round(r.body.hp),
+      players: [...this.bodies.entries()].filter(([, r]) => this.wall - r.seenAt < 8000).map(([id, r]) => ({ id, name: r.name, x: Math.round(r.body.x), y: Math.round(r.body.y), hp: Math.round(r.body.hp),
         kills: r.body.kills, score: r.body.score, mode: (r.peer && r.peer.mode) || 'ground', vis: (r.peer && r.peer.vis) || 1,
         ang: (r.peer && r.peer.ang) || 0, mv: (r.peer && r.peer.mv) || 0, hook: (r.peer && r.peer.hook) || [], hf: (r.peer && r.peer.hf) || [] })),
     };
