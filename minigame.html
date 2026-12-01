@@ -2820,7 +2820,7 @@ const RUN = { seed: null, arena: null, submitUrl: null, token: null, api: null }
 // This game moves the body, reports it, and eases every zombie toward the place the server last gave it, every frame,
 // so they glide at the screen's rate instead of jumping at the network's rate.
 const onlineZ = { seen: new Map(), last: 0, busy: false, swingSeq: 0, prevMode: 'ground', score: 0, kills: 0, dying: [], pendingKills: [] };
-const ONLINE_SYNC_MS = 100;            // 10 times a second; the zombies glide between these, the body is predicted here
+const ONLINE_SYNC_MS = 60;             // about 16 times a second; the body is predicted here, the zombies glide between these
 function onlineSync(now) {
   if (onlineZ.busy || now - onlineZ.last < ONLINE_SYNC_MS || !G.p) return;
   onlineZ.last = now; onlineZ.busy = true;
@@ -2853,6 +2853,8 @@ function applyMission(j) {
       onlineZ.seen.set(sv.id, rec);
     }
     rec.tx = sv.x; rec.ty = sv.y; rec.hp = sv.hp;
+    // whose zombie is it: the nearest player in the room. Mine walk by this copy's own rules; the others follow the room's place
+    if (Array.isArray(j.players) && j.players.length) { let nb = null, bd = 1e9; for (const q of j.players) { const d = Math.hypot(q.x - sv.x, q.y - sv.y); if (d < bd) { bd = d; nb = q.id; } } rec.mine = nb === RUN.me; }
     const z = rec.z;
     if (z.dead) { if (!z.corpse) onlineZ.dying.push(z); onlineZ.seen.delete(sv.id); continue; }   // already dying here
     // the room has less health than this copy: take the room's, and show the hit
@@ -2894,7 +2896,8 @@ function onlinePost() {
     const rec = onlineZ.seen.get(z.sid); if (!rec) continue;
     const dx = rec.tx - z.x, dy = rec.ty - z.y, e = Math.hypot(dx, dy);
     if (e > 150) { z.x = rec.tx; z.y = rec.ty; }
-    else if (e > 24) { z.x += dx * c; z.y += dy * c; }
+    else if (rec.mine) { if (e > 60) { z.x += dx * c; z.y += dy * c; } }          // mine: this copy's own walk, lightly checked
+    else if (e > 6) { const f = 1 - Math.exp(-STEP * 10); z.x += dx * f; z.y += dy * f; }   // another player's: follow the room
   }
 }
 function angDelta(a, b) { let d = a - b; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; return d; }

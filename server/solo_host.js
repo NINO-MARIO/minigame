@@ -5,6 +5,7 @@
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const SOLO = path.join(__dirname, '..', 'minigame.html');
 const STEP = 1 / 60;
+const alive_players = (bodies) => bodies.filter(b => b.hp > 0).length;
 
 function patchSolo(html) {
   const blocks = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
@@ -69,6 +70,7 @@ class SoloRoom {
   // one tick for the room: bodies alive, all zombies move, waves run; each swinging body is run through the game too
   tick(bodies, dt = STEP) {
     this.bodies = bodies;
+    this.t = (this.t || 0);
     const G = this.o.G, TEST = this.o.TEST;
     const alive = bodies.filter(b => b.hp > 0);
     const anchor = alive[0] || bodies[0] || this.body('dummy', 0, 0);
@@ -90,6 +92,15 @@ class SoloRoom {
       b.kills += G.kills - kk; b.score += G.score - ss; b.atkCD = G.atkCD;
       if (G.mode === 'over') G.mode = 'play';
     }
+    // no rest between rounds: the room keeps zombies coming for as many players as there are
+    const living = G.zs.filter(z => !z.dead).length;
+    const target = Math.min(18, 6 + 2 * G.wave + 2 * alive_players(bodies));
+    if (living + G.toSpawn < target) G.toSpawn += target - living - G.toSpawn;
+    G.waveDone = false; G.nextWaveT = 1e9; G.banner = 0;
+    // the difficulty grows with time instead of with cleared rounds
+    const minutes = Math.floor(this.t / 40) + 1;
+    if (minutes > G.wave) G.wave = minutes;
+    this.t += dt;
     G.p = anchor;
     return { kills: G.kills - k0, score: G.score - s0, wave: G.wave, left: G.zs.filter(z => !z.dead).length + G.toSpawn };
   }
