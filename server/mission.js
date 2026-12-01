@@ -31,6 +31,7 @@ class Mission {
     if (Number.isFinite(+data.x)) b.x = Math.max(0, Math.min(1800, +data.x));
     if (Number.isFinite(+data.y)) b.y = Math.max(0, Math.min(1200, +data.y));
     if (Number.isFinite(+data.aim)) b.aim = +data.aim;
+    if (Array.isArray(data.kills)) this.applyKills(token, data.kills);
     // a body that is down comes back at full health after 3 seconds
     if (b.hp <= 0) { rec.deadAt = rec.deadAt || now; if (now - rec.deadAt > 3000) { b.hp = 100; rec.deadAt = 0; } }
     else rec.deadAt = 0;
@@ -40,6 +41,21 @@ class Mission {
     // the player keeps spinning while the attack is held: whenever the room's attack has run out, start the next one
     else if (data.atk && b.mode === 'ground') this.engine.swing(b, b.aim);
     return this.view(token);
+  }
+
+  // a kill the player's copy showed: the zombie is the same one in the room (same id), close to the player, and still alive
+  // here; the room takes it down and gives the player its points (the same points the single-player game gives)
+  applyKills(token, kills) {
+    const rec = this.bodies.get(token); if (!rec || !Array.isArray(kills)) return;
+    const G = this.engine.o.G, b = rec.body;
+    for (const sid of kills.slice(0, 30)) {
+      const id = Number(sid); if (!Number.isInteger(id)) continue;
+      const z = G.zs.find(q => !q.dead && this.zids.get(q) === id);
+      if (!z) continue;
+      if (Math.hypot(z.x - b.x, z.y - b.y) > 260) continue;
+      G.zs.splice(G.zs.indexOf(z), 1);
+      b.kills += 1; b.score += z.T.pts;
+    }
   }
 
   // time moves only when someone talks to the room (no timers)

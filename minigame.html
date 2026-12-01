@@ -2819,7 +2819,7 @@ const RUN = { seed: null, arena: null, submitUrl: null, token: null, api: null }
 // ---- online: the zombies, the waves, the hits and the score come from the server (one engine per seed).
 // This game moves the body, reports it, and eases every zombie toward the place the server last gave it, every frame,
 // so they glide at the screen's rate instead of jumping at the network's rate.
-const onlineZ = { seen: new Map(), last: 0, busy: false, swingSeq: 0, prevMode: 'ground', score: 0, kills: 0, dying: [] };
+const onlineZ = { seen: new Map(), last: 0, busy: false, swingSeq: 0, prevMode: 'ground', score: 0, kills: 0, dying: [], pendingKills: [] };
 const ONLINE_SYNC_MS = 100;            // 10 times a second; the zombies glide between these, the body is predicted here
 function onlineSync(now) {
   if (onlineZ.busy || now - onlineZ.last < ONLINE_SYNC_MS || !G.p) return;
@@ -2828,7 +2828,7 @@ function onlineSync(now) {
   // a request that hangs (weak signal) is dropped after 700 ms, so the next one goes out at once
   const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 700);
   fetch(RUN.api + '/api/mission/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal,
-    body: JSON.stringify({ arena: RUN.arena, token: RUN.token, x: p.x, y: p.y, aim: p.aim, swing: onlineZ.swingSeq, atk: p.mode === 'windup' || p.mode === 'spin', peer: peerBody(p, G) }) })
+    body: JSON.stringify({ arena: RUN.arena, token: RUN.token, x: p.x, y: p.y, aim: p.aim, swing: onlineZ.swingSeq, atk: p.mode === 'windup' || p.mode === 'spin', peer: peerBody(p, G), kills: onlineZ.pendingKills.splice(0) }) })
     .then(r => (r.ok ? r.json() : null)).then(j => { if (j) applyMission(j); })
     .catch(e => { if (e && e.name !== 'AbortError') console.error('online sync: ' + (e && e.message ? e.message : String(e))); }).finally(() => { clearTimeout(to); onlineZ.busy = false; });
 }
@@ -2863,6 +2863,7 @@ function applyMission(j) {
   for (const id of [...onlineZ.seen.keys()]) {
     if (keep.has(id)) continue;
     const rec = onlineZ.seen.get(id); onlineZ.seen.delete(id);
+    rec.z.serverKilled = true;             // the room removed it: no kill to report back
     if (!rec.z.dead) {
       const a = G.p.aim, sc = G.score, kl = G.kills;
       killZombie(rec.z, { x: rec.z.x, y: rec.z.y, vx: Math.cos(a), vy: Math.sin(a) });
@@ -2877,14 +2878,15 @@ function onlinePre() {
   G.p.inv = 0;                                          // no blink: the body is only hit by the server's zombies
   // contact does not hurt this copy's body (the room hurts it); everything else about the zombies is the game's own
   for (const z of G.zs) z.cd = 1;
-  G.combo.n = 0; G.combo.t = 0;                          // the combo counts this copy's hits; online it stays off until the server counts it
   // every swing this body starts (checked each step, so a quick tap is not missed) is sent to the server
   if (G.p.mode === 'windup' && onlineZ.prevMode !== 'windup') onlineZ.swingSeq++;
   onlineZ.prevMode = G.p.mode;
 }
 function onlinePost() {
   // points and kills are the room's: whatever this copy added during the step is put back
-  G.score = onlineZ.score; G.kills = onlineZ.kills; G.combo.n = 0; G.combo.t = 0;
+  G.score = onlineZ.score; G.kills = onlineZ.kills;
+  // a zombie that died on this copy is reported to the room once, so the room can give the points
+  for (const z of G.zs) if (z.dead && !z.reported && !z.serverKilled && z.sid !== undefined) { z.reported = true; onlineZ.pendingKills.push(z.sid); }
   // a zombie the room places elsewhere is nudged toward it gently; far off, it is placed there at once
   const c = 1 - Math.exp(-STEP * 3);
   for (const z of G.zs) {
