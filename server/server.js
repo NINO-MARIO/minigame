@@ -195,6 +195,8 @@ const server = http.createServer(async (req, res) => {
       const tok = state.tokens[b.token];
       if (!tok || tok.arena !== b.arena) return send(res, 403, { ok: false });
       const A = state.arenas[b.arena];
+      // a mission request is the player being here: the room counts them as present (lists the room, names stay taken)
+      if (A.players[b.token]) A.players[b.token].seen = Date.now();
       const mission = state.missions[A.id] || (state.missions[A.id] = new Mission(A.seed, Date.now()));
       return send(res, 200, mission.sync(tok.id || peerId(A.id + '|' + tok.name), tok.name, b, Date.now()));
     }

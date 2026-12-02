@@ -2602,6 +2602,7 @@ function drawPlayer(time) {
 let PEERS = [];                       // latest list from the server: {id, name, x, y, mode, vis, ang, mv, hook, hf}
 let PEER_SEQ = 0;                     // counts the samples, so each new one is noticed once
 const PEER_VIEW = new Map();          // id -> smoothed draw state
+const PEER_HIST = new Map();   // id -> recent samples {t, x, y} from the room, for drawing other players smoothly
 function drawPeers(time) {
   if (!mkReady || !PEERS.length || !RUN.me) return;
   for (const q of PEERS) {
@@ -2611,20 +2612,18 @@ function drawPeers(time) {
       v = { x: q.x, y: q.y, tx: q.x, ty: q.y, vx: 0, vy: 0, recvT: time, lastT: time, seq: PEER_SEQ, vis: 1, moveT: -9, ph: Math.random() * 10 };
       PEER_VIEW.set(q.id, v);
     }
-    if (v.seq !== PEER_SEQ) {         // a new sample arrived: its speed comes from how far it moved since the last one
-      const span = Math.max(0.05, time - v.recvT);
-      v.vx = clamp((q.x - v.tx) / span, -1200, 1200); v.vy = clamp((q.y - v.ty) / span, -1200, 1200);
-      if (q.x !== v.tx || q.y !== v.ty) v.moveT = time;
-      v.tx = q.x; v.ty = q.y; v.recvT = time; v.seq = PEER_SEQ;
+    // the other players are drawn 120 ms behind the room, between two real samples: no guessing, no jumps
+    const at = performance.now() - 120, hist = PEER_HIST.get(q.id) || [];
+    let px = q.x, py = q.y;
+    if (hist.length) {
+      if (at <= hist[0].t) { px = hist[0].x; py = hist[0].y; }
+      else if (at >= hist[hist.length - 1].t) { px = hist[hist.length - 1].x; py = hist[hist.length - 1].y; }
+      else for (let i = 1; i < hist.length; i++) if (hist[i].t >= at) {
+        const A = hist[i - 1], B = hist[i], f = (at - A.t) / Math.max(1, B.t - A.t);
+        px = A.x + (B.x - A.x) * f; py = A.y + (B.y - A.y) * f; break;
+      }
     }
-    // carry on from the last sample for a moment (the network is slower than the screen), then ease in
-    const ahead = Math.min(0.12, time - v.recvT);
-    const gx = v.tx + v.vx * ahead, gy = v.ty + v.vy * ahead;
-    if (Math.hypot(gx - v.x, gy - v.y) > 300) { v.x = gx; v.y = gy; }     // a jump (respawn): no slide across the map
-    const dt = Math.min(0.1, Math.max(0, time - v.lastT)); v.lastT = time;
-    const k = 1 - Math.exp(-dt * 16);
-    v.x += (gx - v.x) * k; v.y += (gy - v.y) * k;
-
+    v.x = px; v.y = py; v.tx = px; v.ty = py;
     const mode = q.mode || 'ground', fly = mode === 'fly' || mode === 'hook';
     // the hook: the cable to each point they hold, and to a claw still in flight
     if (q.hook) for (const h of q.hook) {
@@ -2820,7 +2819,7 @@ const RUN = { seed: null, arena: null, submitUrl: null, token: null, api: null }
 // ---- online: the zombies, the waves, the hits and the score come from the server (one engine per seed).
 // This game moves the body, reports it, and eases every zombie toward the place the server last gave it, every frame,
 // so they glide at the screen's rate instead of jumping at the network's rate.
-const onlineZ = { seen: new Map(), last: 0, busy: false, swingSeq: 0, prevMode: 'ground', score: 0, kills: 0, dying: [], pendingKills: [] };
+const onlineZ = { seen: new Map(), last: 0, busy: false, swingSeq: 0, prevMode: 'ground', score: 0, kills: 0, dying: [], pendingKills: [], down: false };
 const ONLINE_SYNC_MS = 60;             // about 16 times a second; the body is predicted here, the zombies glide between these
 function onlineSync(now) {
   if (onlineZ.busy || now - onlineZ.last < ONLINE_SYNC_MS || !G.p) return;
@@ -2836,11 +2835,29 @@ function onlineSync(now) {
 function applyMission(j) {
   G.wave = j.wave;
   if (j.me) RUN.me = j.me;
-  if (Array.isArray(j.players)) { PEERS = j.players; PEER_SEQ++; const live = new Set(PEERS.map(p => p.id)); for (const id of PEER_VIEW.keys()) if (!live.has(id)) PEER_VIEW.delete(id); }
+  if (Array.isArray(j.players)) {
+    PEERS = j.players; PEER_SEQ++;
+    const now = performance.now(), live = new Set(PEERS.map(p => p.id));
+    for (const q of PEERS) { const h = PEER_HIST.get(q.id) || []; h.push({ t: now, x: q.x, y: q.y }); while (h.length && now - h[0].t > 1500) h.shift(); PEER_HIST.set(q.id, h); }
+    for (const id of [...PEER_HIST.keys()]) if (!live.has(id)) PEER_HIST.delete(id);
+    for (const id of PEER_VIEW.keys()) if (!live.has(id)) PEER_VIEW.delete(id);
+  }
   let line = document.getElementById('arenaLine');
   if (!line) { line = document.createElement('div'); line.id = 'arenaLine'; line.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:8px;z-index:5;font:600 12px system-ui,sans-serif;color:#cfe9ff;text-shadow:0 1px 2px #000;pointer-events:none;white-space:nowrap'; document.body.appendChild(line); }
   if (Array.isArray(j.players)) line.textContent = 'สนาม ' + RUN.arena + ' · ผู้เล่นตอนนี้ ' + j.players.length + ' คน';
-  if (j.you) { G.p.hp = j.you.hp; onlineZ.kills = j.you.kills; onlineZ.score = j.you.score; G.kills = j.you.kills; G.score = j.you.score; }
+  if (j.you) {
+    const wasDown = onlineZ.down;
+    onlineZ.down = !!j.you.down;
+    if (onlineZ.down) G.p.hp = 0;
+    else {
+      G.p.hp = j.you.hp;
+      if (wasDown) { G.p.x = j.you.x; G.p.y = j.you.y; G.p.vx = 0; G.p.vy = 0; }   // back in: at the room's new place
+    }
+    onlineZ.kills = j.you.kills; onlineZ.score = j.you.score; G.kills = j.you.kills; G.score = j.you.score;
+    let dm = document.getElementById('downMsg');
+    if (!dm) { dm = document.createElement('div'); dm.id = 'downMsg'; dm.style.cssText = 'position:fixed;left:50%;top:46%;transform:translate(-50%,-50%);z-index:60;font:600 18px system-ui,sans-serif;color:#ffd9a8;background:rgba(40,0,0,.7);padding:10px 16px;pointer-events:none;display:none'; document.body.appendChild(dm); }
+    dm.textContent = 'ล้มลง · กำลังเกิดใหม่'; dm.style.display = onlineZ.down ? 'block' : 'none';
+  }
   // the zombies on this copy are the game's own: they walk, push and die here as in the single-player game.
   // The room only tells us the truth about each one: its health (and so its death) and, when it has drifted, where it is.
   const keep = new Set(); const list = [];

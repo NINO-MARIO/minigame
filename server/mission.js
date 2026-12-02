@@ -28,12 +28,14 @@ class Mission {
         hook: Array.isArray(pe.hook) ? pe.hook.slice(0, 4).map(q => [+q[0] || 0, +q[1] || 0]) : [],
         hf: Array.isArray(pe.hf) ? pe.hf.slice(0, 2).map(q => [+q[0] || 0, +q[1] || 0, +q[2] || 0]) : [] };
     }
-    if (Number.isFinite(+data.x)) b.x = Math.max(0, Math.min(1800, +data.x));
-    if (Number.isFinite(+data.y)) b.y = Math.max(0, Math.min(1200, +data.y));
+    // position: ignored while the body is down, and after a respawn until the copy has moved to the new place
+    const hasPos = Number.isFinite(+data.x) && Number.isFinite(+data.y);
+    if (hasPos && !rec.deadAt && !rec.pending) { b.x = Math.max(0, Math.min(1800, +data.x)); b.y = Math.max(0, Math.min(1200, +data.y)); }
+    else if (hasPos && rec.pending && Math.hypot(+data.x - rec.pending.x, +data.y - rec.pending.y) < 80) rec.pending = null;
     if (Number.isFinite(+data.aim)) b.aim = +data.aim;
     if (Array.isArray(data.kills)) this.applyKills(token, data.kills);
-    // a body that is down comes back at full health after 3 seconds
-    if (b.hp <= 0) { rec.deadAt = rec.deadAt || now; if (now - rec.deadAt > 3000) { b.hp = 100; rec.deadAt = 0; } }
+    // a body that is down comes back at full health after 3 seconds, at a quiet place away from the zombies
+    if (b.hp <= 0) { rec.deadAt = rec.deadAt || now; if (now - rec.deadAt > 3000) { b.hp = 100; rec.deadAt = 0; const sp = this.quietSpot(); b.x = sp.x; b.y = sp.y; rec.pending = sp; } }
     else rec.deadAt = 0;
     this.advance(now);
     const swing = Number.isFinite(+data.swing) ? +data.swing : rec.swingSeq;
@@ -71,6 +73,16 @@ class Mission {
     for (const [tok, r] of this.bodies) if (now - r.seenAt >= 600000) this.bodies.delete(tok);
   }
 
+  // a place at least 300 px from every zombie that is alive
+  quietSpot() {
+    const G = this.engine.o.G;
+    for (let i = 0; i < 40; i++) {
+      const c = { x: 100 + Math.random() * 1600, y: 100 + Math.random() * 1000 };
+      if (G.zs.every(z => z.dead || Math.hypot(z.x - c.x, z.y - c.y) > 300)) return c;
+    }
+    return { x: 900, y: 600 };
+  }
+
   zombies() {
     const G = this.engine.o.G;
     return G.zs.filter(z => !z.dead).map(z => {
@@ -84,8 +96,9 @@ class Mission {
     const mine = rec ? rec.body : null;
     return {
       wave: G.wave, left: G.zs.filter(z => !z.dead).length + G.toSpawn,
+
       zombies: this.zombies(),
-      you: mine ? { hp: Math.round(mine.hp), kills: mine.kills, score: mine.score, x: Math.round(mine.x), y: Math.round(mine.y) } : null,
+      you: mine ? { hp: Math.round(mine.hp), kills: mine.kills, score: mine.score, x: Math.round(mine.x), y: Math.round(mine.y), down: !!(rec && rec.deadAt) } : null,
       me: token,
       players: [...this.bodies.entries()].filter(([, r]) => this.wall - r.seenAt < 8000).map(([id, r]) => ({ id, name: r.name, x: Math.round(r.body.x), y: Math.round(r.body.y), hp: Math.round(r.body.hp),
         kills: r.body.kills, score: r.body.score, mode: (r.peer && r.peer.mode) || 'ground', vis: (r.peer && r.peer.vis) || 1,
