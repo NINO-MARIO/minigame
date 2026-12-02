@@ -2613,12 +2613,20 @@ function drawPeers(time) {
       PEER_VIEW.set(q.id, v);
     }
     // the other players are drawn 120 ms behind the room, between two real samples: no guessing, no jumps
-    const at = performance.now() - 120, hist = PEER_HIST.get(q.id) || [];
+    // the delay adapts to how often samples really arrive (a jitter buffer), so a slow stretch does not stop the motion
+    const hist = PEER_HIST.get(q.id) || [];
+    let gap = 33; if (hist.length >= 3) { const n = Math.min(6, hist.length - 1); gap = (hist[hist.length - 1].t - hist[hist.length - 1 - n].t) / n; }
+    const at = performance.now() - Math.min(200, Math.max(70, gap * 2));
     let px = q.x, py = q.y;
     if (hist.length) {
+      const last = hist[hist.length - 1];
       if (at <= hist[0].t) { px = hist[0].x; py = hist[0].y; }
-      else if (at >= hist[hist.length - 1].t) { px = hist[hist.length - 1].x; py = hist[hist.length - 1].y; }
-      else for (let i = 1; i < hist.length; i++) if (hist[i].t >= at) {
+      else if (at >= last.t) {
+        // no newer sample yet: carry the last motion on for a short moment, then stop
+        const A = hist[hist.length - 2] || last, sp = (last.t - A.t) > 0 ? (last.x - A.x) / (last.t - A.t) : 0, spy = (last.t - A.t) > 0 ? (last.y - A.y) / (last.t - A.t) : 0;
+        const ext = Math.min(60, at - last.t);
+        px = last.x + sp * ext; py = last.y + spy * ext;
+      } else for (let i = 1; i < hist.length; i++) if (hist[i].t >= at) {
         const A = hist[i - 1], B = hist[i], f = (at - A.t) / Math.max(1, B.t - A.t);
         px = A.x + (B.x - A.x) * f; py = A.y + (B.y - A.y) * f; break;
       }
@@ -2820,7 +2828,7 @@ const RUN = { seed: null, arena: null, submitUrl: null, token: null, api: null }
 // This game moves the body, reports it, and eases every zombie toward the place the server last gave it, every frame,
 // so they glide at the screen's rate instead of jumping at the network's rate.
 const onlineZ = { seen: new Map(), last: 0, busy: false, swingSeq: 0, prevMode: 'ground', score: 0, kills: 0, dying: [], pendingKills: [], down: false };
-const ONLINE_SYNC_MS = 60;             // about 16 times a second; the body is predicted here, the zombies glide between these
+const ONLINE_SYNC_MS = 33;             // about 30 times a second, so the other players move smoothly; the body is predicted here
 function onlineSync(now) {
   if (onlineZ.busy || now - onlineZ.last < ONLINE_SYNC_MS || !G.p) return;
   onlineZ.last = now; onlineZ.busy = true;
