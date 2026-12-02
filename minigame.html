@@ -2822,7 +2822,8 @@ const RUN = { seed: null, arena: null, submitUrl: null, token: null, api: null }
 // This game moves the body, reports it, and eases every zombie toward the place the server last gave it, every frame,
 // so they glide at the screen's rate instead of jumping at the network's rate.
 const onlineZ = { seen: new Map(), last: 0, busy: false, swingSeq: 0, prevMode: 'ground', score: 0, kills: 0, dying: [], pendingKills: [], down: false };
-const ONLINE_SYNC_MS = 33;             // about 30 times a second, so the other players move smoothly; the body is predicted here
+// about 30 times a second by default; ?sync=100 in the link slows it down, to compare on a phone
+const ONLINE_SYNC_MS = (typeof location !== 'undefined' && +(new URLSearchParams(location.search).get('sync')) > 0) ? +(new URLSearchParams(location.search).get('sync')) : 33;
 function onlineSync(now) {
   if (onlineZ.busy || now - onlineZ.last < ONLINE_SYNC_MS || !G.p) return;
   onlineZ.last = now; onlineZ.busy = true;
