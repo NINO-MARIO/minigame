@@ -24,7 +24,7 @@ try {
   ok(t.view.has('p2') && !t.view.has('me1'), 'another player gets a draw state, you do not');
   t.setPeers([{ id: 'p2', name: 'เพื่อน', x: 140, y: 50 }]);
   t.drawPeers(1.1);
-  ok(t.view.get('p2').tx === 140, 'a new position is followed (drawn between real samples, never extrapolated)');
+  ok(t.view.get('p2').tx === 140 && t.view.get('p2').vx > 0, 'a new position is followed, with the speed it moved at');
   t.setPeers([{ id: 'p2', name: 'เพื่อน', x: 140, y: 50, mode: 'hook', mv: 300, vis: -1, ang: 0.3, hook: [[200, 80, 0]], hf: [[120, 30, 0.5]] }]);
   t.drawPeers(1.15);
   t.setPeers([{ id: 'p2', name: 'เพื่อน', x: 140, y: 50, mode: 'spin', ang: 1.2, vis: 1 }]);

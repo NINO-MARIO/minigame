@@ -2602,7 +2602,6 @@ function drawPlayer(time) {
 let PEERS = [];                       // latest list from the server: {id, name, x, y, mode, vis, ang, mv, hook, hf}
 let PEER_SEQ = 0;                     // counts the samples, so each new one is noticed once
 const PEER_VIEW = new Map();          // id -> smoothed draw state
-const PEER_HIST = new Map();   // id -> recent samples {t, x, y} from the room, for drawing other players smoothly
 function drawPeers(time) {
   if (!mkReady || !PEERS.length || !RUN.me) return;
   for (const q of PEERS) {
@@ -2612,26 +2611,20 @@ function drawPeers(time) {
       v = { x: q.x, y: q.y, tx: q.x, ty: q.y, vx: 0, vy: 0, recvT: time, lastT: time, seq: PEER_SEQ, vis: 1, moveT: -9, ph: Math.random() * 10 };
       PEER_VIEW.set(q.id, v);
     }
-    // the other players are drawn 120 ms behind the room, between two real samples: no guessing, no jumps
-    // the delay adapts to how often samples really arrive (a jitter buffer), so a slow stretch does not stop the motion
-    const hist = PEER_HIST.get(q.id) || [];
-    let gap = 33; if (hist.length >= 3) { const n = Math.min(6, hist.length - 1); gap = (hist[hist.length - 1].t - hist[hist.length - 1 - n].t) / n; }
-    const at = performance.now() - Math.min(200, Math.max(70, gap * 2));
-    let px = q.x, py = q.y;
-    if (hist.length) {
-      const last = hist[hist.length - 1];
-      if (at <= hist[0].t) { px = hist[0].x; py = hist[0].y; }
-      else if (at >= last.t) {
-        // no newer sample yet: carry the last motion on for a short moment, then stop
-        const A = hist[hist.length - 2] || last, sp = (last.t - A.t) > 0 ? (last.x - A.x) / (last.t - A.t) : 0, spy = (last.t - A.t) > 0 ? (last.y - A.y) / (last.t - A.t) : 0;
-        const ext = Math.min(60, at - last.t);
-        px = last.x + sp * ext; py = last.y + spy * ext;
-      } else for (let i = 1; i < hist.length; i++) if (hist[i].t >= at) {
-        const A = hist[i - 1], B = hist[i], f = (at - A.t) / Math.max(1, B.t - A.t);
-        px = A.x + (B.x - A.x) * f; py = A.y + (B.y - A.y) * f; break;
-      }
+    if (v.seq !== PEER_SEQ) {         // a new sample arrived: its speed comes from how far it moved since the last one
+      const span = Math.max(0.05, time - v.recvT);
+      v.vx = clamp((q.x - v.tx) / span, -1200, 1200); v.vy = clamp((q.y - v.ty) / span, -1200, 1200);
+      if (q.x !== v.tx || q.y !== v.ty) v.moveT = time;
+      v.tx = q.x; v.ty = q.y; v.recvT = time; v.seq = PEER_SEQ;
     }
-    v.x = px; v.y = py; v.tx = px; v.ty = py;
+    // carry on from the last sample for a moment (the network is slower than the screen), then ease in
+    const ahead = Math.min(0.12, time - v.recvT);
+    const gx = v.tx + v.vx * ahead, gy = v.ty + v.vy * ahead;
+    if (Math.hypot(gx - v.x, gy - v.y) > 300) { v.x = gx; v.y = gy; }     // a jump (respawn): no slide across the map
+    const dt = Math.min(0.1, Math.max(0, time - v.lastT)); v.lastT = time;
+    const k = 1 - Math.exp(-dt * 16);
+    v.x += (gx - v.x) * k; v.y += (gy - v.y) * k;
+
     const mode = q.mode || 'ground', fly = mode === 'fly' || mode === 'hook';
     // the hook: the cable to each point they hold, and to a claw still in flight
     if (q.hook) for (const h of q.hook) {
@@ -2666,6 +2659,7 @@ function drawPeers(time) {
     ctx.restore();
   }
 }
+
 function drawSpinVfx() {
   const p = G.p;
   if (p.mode !== 'spin') return;
@@ -2843,13 +2837,7 @@ function onlineSync(now) {
 function applyMission(j) {
   G.wave = j.wave;
   if (j.me) RUN.me = j.me;
-  if (Array.isArray(j.players)) {
-    PEERS = j.players; PEER_SEQ++;
-    const now = performance.now(), live = new Set(PEERS.map(p => p.id));
-    for (const q of PEERS) { const h = PEER_HIST.get(q.id) || []; h.push({ t: now, x: q.x, y: q.y }); while (h.length && now - h[0].t > 1500) h.shift(); PEER_HIST.set(q.id, h); }
-    for (const id of [...PEER_HIST.keys()]) if (!live.has(id)) PEER_HIST.delete(id);
-    for (const id of PEER_VIEW.keys()) if (!live.has(id)) PEER_VIEW.delete(id);
-  }
+  if (Array.isArray(j.players)) { PEERS = j.players; PEER_SEQ++; const live = new Set(PEERS.map(p => p.id)); for (const id of PEER_VIEW.keys()) if (!live.has(id)) PEER_VIEW.delete(id); }
   let line = document.getElementById('arenaLine');
   if (!line) { line = document.createElement('div'); line.id = 'arenaLine'; line.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:8px;z-index:5;font:600 12px system-ui,sans-serif;color:#cfe9ff;text-shadow:0 1px 2px #000;pointer-events:none;white-space:nowrap'; document.body.appendChild(line); }
   if (Array.isArray(j.players)) line.textContent = 'สนาม ' + RUN.arena + ' · ผู้เล่นตอนนี้ ' + j.players.length + ' คน';
