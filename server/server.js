@@ -198,7 +198,9 @@ const server = http.createServer(async (req, res) => {
       // a mission request is the player being here: the room counts them as present (lists the room, names stay taken)
       if (A.players[b.token]) A.players[b.token].seen = Date.now();
       const mission = state.missions[A.id] || (state.missions[A.id] = new Mission(A.seed, Date.now()));
-      return send(res, 200, mission.sync(tok.id || peerId(A.id + '|' + tok.name), tok.name, b, Date.now()));
+      const out = mission.sync(tok.id || peerId(A.id + '|' + tok.name), tok.name, b, Date.now());
+      if (b.seq !== undefined) out.seq = b.seq;   // echoed back, so the game can drop a reply that arrives after a newer one
+      return send(res, 200, out);
     }
     if (req.method === 'POST' && url.pathname === '/api/presence') {
       const b = await readBody(req).catch(() => ({}));

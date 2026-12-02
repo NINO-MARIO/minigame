@@ -805,8 +805,14 @@ const MIKA_SCALE = 0.42;
 const cvs = document.getElementById('game');
 const ctx = cvs.getContext('2d');
 let W = 0, H = 0, DPR = 1, ZOOM = 1;
+// the pixel count is what costs most on a slow phone: the density is capped (measured with 4x CPU slow-down: 2x → 1.5x was ~35% more frames per second)
+const DPR_CAP = 1.5;
+let VIGNETTE = null, LIGHT_GRAD = null;   // gradients that do not change: built once (VIGNETTE again after each resize)
+const DRAW_ORDER = [];                    // reused every frame instead of a new sorted copy
+const byDepth = (a, b) => a.y - b.y;
 function resize() {
-  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  DPR = Math.min(window.devicePixelRatio || 1, DPR_CAP);
+  VIGNETTE = null;
   W = window.innerWidth; H = window.innerHeight;
   cvs.width = Math.round(W * DPR); cvs.height = Math.round(H * DPR);
   ZOOM = clamp(Math.min(W / 820, H / 480), 0.55, 1.5);
@@ -1421,7 +1427,9 @@ function stepDodge(dt) {
 function stepShadows(dt) {
   const p = G.p;
   for (const s of G.shadows) s.age += dt;
-  G.shadows = G.shadows.filter(s => s.age < RAGE.shadowLife);
+  let keep = 0;   // removed in place: no new array every step
+  for (let i = 0; i < G.shadows.length; i++) { const s = G.shadows[i]; if (s.age < RAGE.shadowLife) G.shadows[keep++] = s; }
+  G.shadows.length = keep;
   if (Math.hypot(p.vx, p.vy) < 80) return;
   G.shadowT -= dt;
   if (G.shadowT <= 0) { G.shadowT = RAGE.shadowEvery; G.shadows.push({ x: p.x, y: p.y, age: 0 }); if (G.shadows.length > RAGE.shadowN) G.shadows.shift(); }
@@ -2762,7 +2770,8 @@ function render(time) {
   }
   ctx.globalAlpha = 1;
   for (const c of G.corpses) { if (c.split) drawSplitZombie(c); else drawZombie(c); }
-  for (const zb of G.zs.slice().sort((a, b) => a.y - b.y)) { if (zb.split && zb.dead) drawSplitZombie(zb); else drawZombie(zb); }
+  DRAW_ORDER.length = 0; for (const zb of G.zs) DRAW_ORDER.push(zb); DRAW_ORDER.sort(byDepth);
+  for (const zb of DRAW_ORDER) { if (zb.split && zb.dead) drawSplitZombie(zb); else drawZombie(zb); }
   drawDust();
   drawPuffs();
   drawSpeedTrail();
@@ -2777,13 +2786,13 @@ function render(time) {
   drawCutFlash();
   drawStreaks();
   drawJetsAndRings();
-  const lg = ctx.createRadialGradient(G.p.x, G.p.y, 40, G.p.x, G.p.y, 360);
-  lg.addColorStop(0, 'rgba(255,190,110,0)'); lg.addColorStop(1, 'rgba(0,0,0,0.45)');
-  ctx.fillStyle = lg; ctx.fillRect(L, T, Rr - L, B - T);
+  // the light follows the body: one gradient at the origin, moved with the transform (no new gradient every frame)
+  if (!LIGHT_GRAD) { LIGHT_GRAD = ctx.createRadialGradient(0, 0, 40, 0, 0, 360); LIGHT_GRAD.addColorStop(0, 'rgba(255,190,110,0)'); LIGHT_GRAD.addColorStop(1, 'rgba(0,0,0,0.45)'); }
+  ctx.save(); ctx.translate(G.p.x, G.p.y); ctx.fillStyle = LIGHT_GRAD; ctx.fillRect(L - G.p.x, T - G.p.y, Rr - L, B - T); ctx.restore();
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
-  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.6)');
-  ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+  // the vignette depends only on the screen size: built once per resize
+  if (!VIGNETTE) { VIGNETTE = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75); VIGNETTE.addColorStop(0, 'rgba(0,0,0,0)'); VIGNETTE.addColorStop(1, 'rgba(0,0,0,0.6)'); }
+  ctx.fillStyle = VIGNETTE; ctx.fillRect(0, 0, W, H);
   if (G.hitFlash > 0) { ctx.fillStyle = `rgba(200,0,0,${G.hitFlash * 1.3})`; ctx.fillRect(0, 0, W, H); }
   drawHUDOverlay();
 }
@@ -2800,7 +2809,8 @@ function updateHUD(force) {
   el.hp.style.width = (G.p.hp / G.p.maxhp * 100).toFixed(1) + '%';
   el.gas.style.width = (G.p.gas / GAS_MAX * 100).toFixed(1) + '%';
   el.sc.textContent = G.score; el.wv.textContent = G.wave;
-  el.zc.textContent = G.zs.filter(z => !z.dead).length + G.toSpawn;
+  let alive = 0; for (const z of G.zs) if (!z.dead) alive++;
+  el.zc.textContent = alive + G.toSpawn;
 }
 
 /* ---------- panels & loop ---------- */
@@ -2824,16 +2834,22 @@ const RUN = { seed: null, arena: null, submitUrl: null, token: null, api: null }
 const onlineZ = { seen: new Map(), last: 0, busy: false, swingSeq: 0, prevMode: 'ground', score: 0, kills: 0, dying: [], pendingKills: [], down: false };
 // about 30 times a second by default; ?sync=100 in the link slows it down, to compare on a phone
 const ONLINE_SYNC_MS = (typeof location !== 'undefined' && +(new URLSearchParams(location.search).get('sync')) > 0) ? +(new URLSearchParams(location.search).get('sync')) : 33;
+// up to two requests in flight: the next position goes out while the last one is still travelling, so updates come
+// about twice as often as one-at-a-time on the same network. Each request carries a seq that the server echoes back;
+// a reply older than one already applied is dropped, so the picture never steps backwards.
+const SYNC_DEPTH = 2;
+const syncState = { inFlight: 0, seq: 0, applied: 0 };
 function onlineSync(now) {
-  if (onlineZ.busy || now - onlineZ.last < ONLINE_SYNC_MS || !G.p) return;
-  onlineZ.last = now; onlineZ.busy = true;
+  if (syncState.inFlight >= SYNC_DEPTH || now - onlineZ.last < ONLINE_SYNC_MS || !G.p) return;
+  onlineZ.last = now; syncState.inFlight++;
+  const seq = ++syncState.seq;
   const p = G.p;
   // a request that hangs (weak signal) is dropped after 700 ms, so the next one goes out at once
   const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 700);
   fetch(RUN.api + '/api/mission/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal,
-    body: JSON.stringify({ arena: RUN.arena, token: RUN.token, x: p.x, y: p.y, aim: p.aim, swing: onlineZ.swingSeq, atk: p.mode === 'windup' || p.mode === 'spin', peer: peerBody(p, G), kills: onlineZ.pendingKills.splice(0) }) })
-    .then(r => (r.ok ? r.json() : null)).then(j => { if (j) applyMission(j); })
-    .catch(e => { if (e && e.name !== 'AbortError') console.error('online sync: ' + (e && e.message ? e.message : String(e))); }).finally(() => { clearTimeout(to); onlineZ.busy = false; });
+    body: JSON.stringify({ seq, arena: RUN.arena, token: RUN.token, x: p.x, y: p.y, aim: p.aim, swing: onlineZ.swingSeq, atk: p.mode === 'windup' || p.mode === 'spin', peer: peerBody(p, G), kills: onlineZ.pendingKills.splice(0) }) })
+    .then(r => (r.ok ? r.json() : null)).then(j => { if (j && (j.seq === undefined || j.seq >= syncState.applied)) { if (j.seq !== undefined) syncState.applied = j.seq; applyMission(j); } })
+    .catch(e => { if (e && e.name !== 'AbortError') console.error('online sync: ' + (e && e.message ? e.message : String(e))); }).finally(() => { clearTimeout(to); syncState.inFlight--; });
 }
 function applyMission(j) {
   G.wave = j.wave;
@@ -3023,8 +3039,10 @@ function updateStep() {
 function recordStep(I) {
   const f = { mx: I.mx, my: I.my, aim: I.aim, attack: I.attack, hook: I.hook, aimDist: I.aimDist === undefined ? null : I.aimDist,
     a: !!G.attackLatch, hd: G.hookDownLatch | 0, hu: G.hookUpLatch | 0, b: !!G.boostLatch, s: !!G.swingLatch, m: !!G.miniLatch };
-  const key = JSON.stringify(f);
-  if (key !== G.rec.last) { G.rec.ev.push([G.rec.n, f]); G.rec.last = key; }
+  // the same inputs as the last recorded step are skipped (field by field: no string built for every step)
+  const q = G.rec.last;
+  if (!q || q.mx !== f.mx || q.my !== f.my || q.aim !== f.aim || q.attack !== f.attack || q.hook !== f.hook || q.aimDist !== f.aimDist ||
+      q.a !== f.a || q.hd !== f.hd || q.hu !== f.hu || q.b !== f.b || q.s !== f.s || q.m !== f.m) { G.rec.ev.push([G.rec.n, f]); G.rec.last = f; }
   G.rec.n++;
 }
 // ?fps=1 in the address shows the frame rate and the time between frames, for checking on a phone
